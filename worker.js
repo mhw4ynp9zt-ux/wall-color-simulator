@@ -1,5 +1,6 @@
 // みんなのお気に入り API（Cloudflare D1）。画面などの静的ファイルは public/ から配信される。
 const CODES=new Set(["9002","9008","8086","9010","8091","9003","9007","9015","9018","8093","8096","9009","8073","9019","8087","8097","8092","9020","8072","8095","8084","8089","8085","8109","8213","8214","8081","8094","8112","8111","8211","8071","8070","8088","8205","8105","9013","8076","8074","8083","8100","8101","8077","8075","8207","8202","9011","9004","9016","9012","8203","8204","8208","9017","8216","8215","8210","8212","8080","8078","8108","8082","8079","8113","8201","9006","8200","8206","8209"]);
+const ROOF_CODES=new Set(["9110","9111","9112","9113","9114","9115","9116","9117","9118","9119","8113","9200","9201","9203","9204","9205","9206","9207","9208","9209"]); // 屋根専用カラー（色見本の中継だけに使う）
 const MAX=300;
 const json=(d,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const clean=(v,n)=>String(v??"").replace(/[\u0000-\u001f<>]/g,"").trim().slice(0,n);
@@ -96,7 +97,7 @@ export default {
       if(url.pathname.startsWith("/api/photos"))return await photosApi(req,env,url);
       // アステックペイント公式サイトの色見本画像を中継（色の測定用。1週間キャッシュ）
       const chip=url.pathname.match(/^\/api\/chip\/(\d{4})$/);
-      if(chip&&req.method==="GET"){if(!CODES.has(chip[1]))return json({error:"unknown color"},404);
+      if(chip&&req.method==="GET"){if(!CODES.has(chip[1])&&!ROOF_CODES.has(chip[1]))return json({error:"unknown color"},404);
         const r=await fetch(`https://astecpaints.jp/html/template/default/assets/img/color_chip/${chip[1]}.webp`,{cf:{cacheTtl:604800,cacheEverything:true}});
         if(!r.ok)return json({error:"upstream"},502);
         return new Response(r.body,{headers:{"content-type":r.headers.get("content-type")||"image/webp","cache-control":"public, max-age=604800"}})}
