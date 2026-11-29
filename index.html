@@ -101,6 +101,48 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 .fav .x{border:none;background:none;color:var(--muted);font-size:18px;padding:4px 8px}
 .empty{font-size:13px;color:var(--muted);border:1px dashed var(--line);border-radius:12px;padding:12px}
 footer{margin-top:28px;font-size:11.5px;color:var(--muted);line-height:1.7}
+
+.sceneBox{margin:4px 0 6px}
+.scenes{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px}
+.scene{flex:none;display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);background:var(--surface);border-radius:12px;padding:5px 10px 5px 5px;font-size:12.5px;font-weight:500;max-width:180px}
+.scene img{width:36px;height:36px;border-radius:7px;object-fit:cover;flex:none;background:var(--line)}
+.scene span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scene.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.scene.add{border-style:dashed;color:var(--accent);padding:5px 12px}
+.scene .plus{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;background:var(--accent-soft);font-size:16px}
+.sceneTools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.sceneTools label{display:flex;align-items:center;gap:8px;flex:1;min-width:220px}
+.sceneTools input[type=range]{flex:1;accent-color:var(--accent)}
+.sceneTools .btn{padding:6px 10px;font-size:12.5px}
+#gainVal{font-variant-numeric:tabular-nums;min-width:3.2em;color:var(--ink)}
+.msg{font-size:12px;color:var(--muted);margin:4px 0 0}
+body.editing{overflow:hidden}
+.editor{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column}
+.editor[hidden]{display:none}
+.edHead{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.edHead h2{flex:1;margin:0;font-size:15px;text-align:center}
+.edVp{position:relative;flex:1;min-height:0;overflow:hidden;background:#1d2427;touch-action:none;cursor:crosshair}
+.edVp[data-tool="pan"]{cursor:grab}
+.edWrap{position:absolute;left:0;top:0;transform-origin:0 0}
+.edWrap canvas{position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:auto}
+.edZoomBox{position:absolute;right:8px;bottom:8px;display:flex;gap:6px;align-items:center}
+.edZoomBox .btn{padding:6px 10px;background:rgba(255,255,255,.92);color:#1F2A2E;border-color:transparent}
+#edZoom{font-size:11.5px;color:#fff;background:rgba(0,0,0,.45);border-radius:999px;padding:2px 8px;font-variant-numeric:tabular-nums}
+#aiState{position:absolute;left:8px;top:8px;font-size:11.5px;color:#fff;background:rgba(0,0,0,.5);border-radius:999px;padding:2px 10px}
+#aiState:empty{display:none}
+.edPanel{padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);max-height:46vh;overflow:auto}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg4{grid-template-columns:repeat(5,1fr)}
+.seg .btn{padding:8px 4px;font-size:12.5px;text-align:center}
+.seg .btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.layerDot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:0}
+.edRow{display:flex;align-items:center;gap:10px;font-size:12.5px}
+.edRow input[type=range]{flex:1;accent-color:var(--accent)}
+.edRow[hidden]{display:none}
+.edBtns{display:flex;gap:6px;flex-wrap:wrap}
+.edBtns .btn{padding:6px 10px;font-size:12.5px}
+#edMsg{font-size:12px;color:var(--ink);min-height:1.4em;margin:0}
+.edHint{font-size:11.5px;color:var(--muted);margin:0;line-height:1.6}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 @media (min-width:700px){.photo{max-height:58vh}}
 </style>
@@ -109,7 +151,7 @@ footer{margin-top:28px;font-size:11.5px;color:var(--muted);line-height:1.7}
 <div class="wrap">
   <header>
     <h1>わが家の外壁カラーシミュレーター</h1>
-    <p>屋根専用色を除く69色から、2か所を塗り分け</p>
+    <p>屋根専用色を除く69色から2か所を塗り分け。自分の写真も追加できます</p>
   </header>
 
   <div class="stage">
@@ -123,6 +165,18 @@ footer{margin-top:28px;font-size:11.5px;color:var(--muted);line-height:1.7}
       <button class="btn" id="hold" aria-label="押している間、現在の外壁を表示">押して比較</button>
       <button class="btn primary" id="save">お気に入りに追加</button>
     </div>
+  </div>
+
+
+  <div class="sceneBox">
+    <div class="scenes" id="scenes" role="group" aria-label="塗り替える写真"></div>
+    <div class="sceneTools" id="sceneTools" hidden>
+      <label>仕上がりの明るさ<input type="range" id="gain" min="60" max="160" step="1" value="100" aria-label="仕上がりの明るさ"><span id="gainVal">100%</span></label>
+      <button class="btn" id="editMask" hidden>塗る範囲を直す</button>
+      <button class="btn" id="delScene" hidden>この写真を削除</button>
+    </div>
+    <p class="msg" id="sceneMsg"></p>
+    <input type="file" id="fileIn" accept="image/*" hidden>
   </div>
 
   <div class="targets" role="group" aria-label="塗る場所">
@@ -173,6 +227,28 @@ footer{margin-top:28px;font-size:11.5px;color:var(--muted);line-height:1.7}
   </footer>
 </div>
 
+
+<div class="editor" id="editor" hidden role="dialog" aria-modal="true" aria-label="塗る範囲の指定">
+  <div class="edHead"><button class="btn" id="edCancel">キャンセル</button><h2>塗る範囲を指定</h2><button class="btn primary" id="edDone">完了して塗る</button></div>
+  <div class="edVp" id="edVp" data-tool="wand">
+    <div class="edWrap" id="edWrap"><canvas id="edPhoto"></canvas><canvas id="edOver"></canvas></div>
+    <span id="aiState"></span>
+    <div class="edZoomBox"><span id="edZoom">100%</span><button class="btn" id="edOut" aria-label="縮小">－</button><button class="btn" id="edIn" aria-label="拡大">＋</button><button class="btn" id="edFit">全体</button></div>
+  </div>
+  <div class="edPanel">
+    <div class="seg" role="group" aria-label="指定する場所">
+      <button class="btn" id="lMain" aria-pressed="true"><span class="layerDot" style="background:rgb(46,134,222)"></span>本体（塗り壁）</button>
+      <button class="btn" id="lSide" aria-pressed="false"><span class="layerDot" style="background:rgb(243,146,18)"></span>アクセント</button>
+    </div>
+    <div class="seg seg4" role="group" aria-label="道具">
+      <button class="btn" data-tool="wand">自動選択</button><button class="btn" data-tool="lasso">囲む</button><button class="btn" data-tool="brush">ブラシ</button><button class="btn" data-tool="erase">消しゴム</button><button class="btn" data-tool="pan">移動</button>
+    </div>
+    <div class="edRow" id="edSizeRow"><span id="edSizeLab">選択の広さ</span><input type="range" id="edSize" min="4" max="40" value="14" aria-labelledby="edSizeLab"></div>
+    <div class="edBtns"><button class="btn" id="edUndo">元に戻す</button><button class="btn" id="edClear">この場所の選択を全部消す</button></div>
+    <p id="edMsg" aria-live="polite"></p>
+    <p class="edHint">① 本体を選んで塗り壁をタップ（自動選択）→ ② アクセントに切り替え、サイディングを指でぐるっと囲む（囲む）→ ③ 窓やはみ出しは消しゴム、足りない所はブラシで直します。自動選択はもう一方の場所を上書きしません。2本指で拡大・移動できます。写真はこの端末の中だけで処理され、どこにも送信されません。</p>
+  </div>
+</div>
 <script>
 const COLORS=[
 ["W","9002","オレンジホワイト","#FCEDDA"],["W","9008","アプリコット","#F2D4AC"],["W","8086","サンダルウッド","#ECDCC0"],["W","9010","クールホワイト","#FBF9F6"],["W","8091","ブロークンホワイト","#F9EFD9"],["W","9003","ホワイトリリィ","#FFFBE8"],
@@ -288,44 +364,387 @@ function renderRecs(){
 }
 function refreshUI(){renderTargets();renderRecs();renderPresets();renderPalette();renderFavs();persist()}
 
-/* ---------- rendering ---------- */
-const W=1080,H=1444,IMAX=0.509715735912323;
-let ready=false,base,idx,il,det,am,as,canvas,ctx,out,toS;
-function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error(src));i.src=src})}
-function pixels(img){const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(img,0,0,W,H);return x.getImageData(0,0,W,H).data}
-async function init(){
-  try{
-    const [b,i,a]=await Promise.all([loadImg("base.jpg"),loadImg("illum.png"),loadImg("aux.png")]);
-    base=pixels(b);const ip=pixels(i),ap=pixels(a);
-    const list=[];for(let p=0;p<W*H;p++){if(ap[p*4]>0||ap[p*4+1]>0)list.push(p)}
-    const n=list.length;idx=new Uint32Array(list);il=new Float32Array(n*3);det=new Float32Array(n);am=new Float32Array(n);as=new Float32Array(n);
-    for(let k=0;k<n;k++){const p=idx[k]*4;il[k*3]=ip[p]/255*IMAX;il[k*3+1]=ip[p+1]/255*IMAX;il[k*3+2]=ip[p+2]/255*IMAX;
-      am[k]=ap[p]/255;as[k]=ap[p+1]/255;det[k]=(ap[p+2]-128)/600;}
-    toS=new Uint8ClampedArray(4096);for(let j=0;j<4096;j++){const x=j/4095;toS[j]=Math.round(255*(x<=0.0031308?x*12.92:1.055*Math.pow(x,1/2.4)-0.055))}
-    canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;ctx=canvas.getContext("2d");
-    out=ctx.createImageData(W,H);out.data.set(base);
-    const bc=document.createElement("canvas");bc.width=W;bc.height=H;const bx=bc.getContext("2d");const bd=bx.createImageData(W,H);bd.data.set(base);bx.putImageData(bd,0,0);
-    window.BEFORE=bc.toDataURL("image/jpeg",0.9);
-    ready=true;$("loading").remove();draw();
-  }catch(e){$("loading").textContent="写真を読み込めませんでした。ページを再読み込みしてください。"}
+/* ---------- rendering (scene = 1枚の写真と塗り分け情報) ---------- */
+const IMAX=0.509715735912323;
+let toS=new Uint8ClampedArray(4096);for(let j=0;j<4096;j++){const x=j/4095;toS[j]=Math.round(255*(x<=0.0031308?x*12.92:1.055*Math.pow(x,1/2.4)-0.055))}
+const S2L=new Float32Array(256);for(let i=0;i<256;i++)S2L[i]=s2l(i/255);
+let scenes=[],cur=null,ready=false;
+function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error(String(src)));i.src=src})}
+function pixels(img,W,H){const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(img,0,0,W,H);return x.getImageData(0,0,W,H).data}
+function toDataURL(rgba,W,H,q){const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");const d=x.createImageData(W,H);d.data.set(rgba);x.putImageData(d,0,0);return c.toDataURL("image/jpeg",q||0.9)}
+async function loadDefaultScene(){
+  const W=1080,H=1444;
+  const [b,i,a]=await Promise.all([loadImg("base.jpg"),loadImg("illum.png"),loadImg("aux.png")]);
+  const base=pixels(b,W,H),ip=pixels(i,W,H),ap=pixels(a,W,H);
+  const list=[];for(let p=0;p<W*H;p++){if(ap[p*4]>0||ap[p*4+1]>0)list.push(p)}
+  const n=list.length,idx=new Uint32Array(list),il=new Float32Array(n*3),det=new Float32Array(n),am=new Float32Array(n),as=new Float32Array(n);
+  for(let k=0;k<n;k++){const p=idx[k]*4;il[k*3]=ip[p]/255*IMAX;il[k*3+1]=ip[p+1]/255*IMAX;il[k*3+2]=ip[p+2]/255*IMAX;am[k]=ap[p]/255;as[k]=ap[p+1]/255;det[k]=(ap[p+2]-128)/600;}
+  return {W,H,base,idx,il,det,am,as,before:toDataURL(base,W,H)};
 }
-let lastURL=null,pending=false;
+
+/* ---- 画像処理の部品（高速なボックスぼかし・横方向クロージング・多項式フィット） ---- */
+function boxes(s){if(s<0.5)return[];const n=3,wI=Math.sqrt(12*s*s/n+1);let wl=Math.floor(wI);if(wl%2===0)wl--;const wu=wl+2;const m=Math.round((12*s*s-n*wl*wl-4*n*wl-3*n)/(-4*wl-4));return[0,1,2].map(i=>((i<m?wl:wu)-1)/2)}
+function boxH(a,b,W,H,r){for(let y=0;y<H;y++){const o=y*W;let sum=0,cnt=0;for(let x=0;x<=Math.min(r,W-1);x++){sum+=a[o+x];cnt++}
+  for(let x=0;x<W;x++){b[o+x]=sum/cnt;const ad=x+r+1,rm=x-r;if(ad<W){sum+=a[o+ad];cnt++}if(rm>=0){sum-=a[o+rm];cnt--}}}}
+function boxV(a,b,W,H,r){for(let x=0;x<W;x++){let sum=0,cnt=0;for(let y=0;y<=Math.min(r,H-1);y++){sum+=a[y*W+x];cnt++}
+  for(let y=0;y<H;y++){b[y*W+x]=sum/cnt;const ad=y+r+1,rm=y-r;if(ad<H){sum+=a[ad*W+x];cnt++}if(rm>=0){sum-=a[rm*W+x];cnt--}}}}
+function gauss(src,W,H,sx,sy){let a=Float32Array.from(src),b=new Float32Array(src.length),t;
+  for(const r of boxes(sx)){if(r>0){boxH(a,b,W,H,r);t=a;a=b;b=t}}
+  for(const r of boxes(sy===undefined?sx:sy)){if(r>0){boxV(a,b,W,H,r);t=a;a=b;b=t}}return a}
+function morphH(src,W,H,k,isMax){const r=(k-1)>>1,N=W+2*r,pad=isMax?-1e9:1e9,p=new Float32Array(N),g=new Float32Array(N),h=new Float32Array(N),out=new Float32Array(src.length);
+  const op=isMax?Math.max:Math.min;
+  for(let y=0;y<H;y++){const o=y*W;p.fill(pad);for(let x=0;x<W;x++)p[x+r]=src[o+x];
+    for(let i=0;i<N;i++)g[i]=(i%k===0)?p[i]:op(g[i-1],p[i]);
+    for(let i=N-1;i>=0;i--)h[i]=(i===N-1||(i+1)%k===0)?p[i]:op(h[i+1],p[i]);
+    for(let x=0;x<W;x++)out[o+x]=op(h[x],g[x+2*r]);}
+  return out}
+function pct(vals,q){const a=Float32Array.from(vals).sort();if(!a.length)return 0;return a[Math.min(a.length-1,Math.max(0,Math.round(q*(a.length-1))))]}
+function odd(v){v=Math.max(3,Math.round(v));return v%2?v:v+1}
+function solve(A,b){const n=b.length;A=A.map(r=>r.slice());b=b.slice();
+  for(let i=0;i<n;i++){let mx=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[mx][i]))mx=r;[A[i],A[mx]]=[A[mx],A[i]];[b[i],b[mx]]=[b[mx],b[i]];
+    const d=A[i][i]||1e-12;for(let r=i+1;r<n;r++){const f=A[r][i]/d;for(let c=i;c<n;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}
+  const x=new Array(n).fill(0);for(let i=n-1;i>=0;i--){let s=b[i];for(let c=i+1;c<n;c++)s-=A[i][c]*x[c];x[i]=s/(A[i][i]||1e-12)}return x}
+function polyfit(mb,val,W,H){
+  const pts=[];for(let i=0;i<mb.length;i++)if(mb[i])pts.push(i);
+  let seed=12345;const rnd=()=>(seed=(seed*1103515245+12345)>>>0)/4294967296;
+  const n=Math.min(40000,pts.length);const sel=new Uint32Array(n);
+  if(pts.length<=n){sel.set(pts)}else{for(let k=0;k<n;k++)sel[k]=pts[Math.floor(rnd()*pts.length)]}
+  let cx=0,cy=0,x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const i of sel){const x=i%W,y=(i/W)|0;cx+=x;cy+=y;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+  cx/=n;cy/=n;const s=Math.max(x1-x0,y1-y0,1);
+  const F=(x,y)=>{const u=(x-cx)/s,v=(y-cy)/s;return[1,v,v*v,u,u*v,u*u]};
+  const feats=[],bv=new Float32Array(n);for(let k=0;k<n;k++){const i=sel[k];feats.push(F(i%W,(i/W)|0));bv[k]=val[i]}
+  let w=new Float32Array(n).fill(1),c=[0,0,0,0,0,0];
+  for(let it=0;it<4;it++){const A=[...Array(6)].map(()=>new Array(6).fill(0)),B=new Array(6).fill(0);
+    for(let k=0;k<n;k++){const f=feats[k],ww=w[k]*w[k];for(let a=0;a<6;a++){B[a]+=ww*f[a]*bv[k];for(let b=a;b<6;b++)A[a][b]+=ww*f[a]*f[b]}}
+    for(let a=0;a<6;a++)for(let b=0;b<a;b++)A[a][b]=A[b][a];
+    c=solve(A,B);const res=new Float32Array(n);for(let k=0;k<n;k++){const f=feats[k];res[k]=Math.abs(bv[k]-(c[0]*f[0]+c[1]*f[1]+c[2]*f[2]+c[3]*f[3]+c[4]*f[4]+c[5]*f[5]))}
+    const md=pct(res,0.5)*3+1e-6;for(let k=0;k<n;k++)w[k]=1/Math.max(res[k]/md,1)}
+  return (x,y)=>{const f=F(x,y);return c[0]*f[0]+c[1]*f[1]+c[2]*f[2]+c[3]*f[3]+c[4]*f[4]+c[5]*f[5]}
+}
+function boxMean(a,W,H,r){const t=new Float32Array(a.length),o=new Float32Array(a.length);boxH(a,t,W,H,r);boxV(t,o,W,H,r);return o}
+function guided(I,p,W,H,r,eps){const N=I.length,II=new Float32Array(N),Ip=new Float32Array(N);for(let i=0;i<N;i++){II[i]=I[i]*I[i];Ip[i]=I[i]*p[i]}
+  const mI=boxMean(I,W,H,r),mp=boxMean(p,W,H,r),mII=boxMean(II,W,H,r),mIp=boxMean(Ip,W,H,r);
+  for(let i=0;i<N;i++){const v=mII[i]-mI[i]*mI[i],cv=mIp[i]-mI[i]*mp[i];const a=cv/(v+eps);II[i]=a;Ip[i]=mp[i]-a*mI[i]}
+  const ma=boxMean(II,W,H,r),mb=boxMean(Ip,W,H,r);const q=new Float32Array(N);for(let i=0;i<N;i++)q[i]=ma[i]*I[i]+mb[i];return q}
+function gauss1d(arr,s){const a=Float32Array.from(arr);return gauss(a,a.length,1,s,0)}
+function cleanLight(lum,mb,W,H,kw,sig,lo,hi){
+  const vals=[];for(let i=0;i<mb.length;i++)if(mb[i])vals.push(lum[i]);
+  const med=pct(vals,0.5),p90=pct(vals,0.9);
+  let L=new Float32Array(lum.length);for(let i=0;i<L.length;i++)L[i]=mb[i]?lum[i]:med;
+  L=morphH(morphH(L,W,H,kw,true),W,H,kw,false);
+  const mf=new Float32Array(L.length);for(let i=0;i<L.length;i++){mf[i]=mb[i];L[i]*=mb[i]}
+  const num=gauss(L,W,H,sig),den=gauss(mf,W,H,sig);const out=new Float32Array(L.length);
+  for(let i=0;i<out.length;i++)out[i]=Math.min(hi*p90,Math.max(lo*p90,num[i]/(den[i]+1e-6)));
+  return {Ls:out,p90}
+}
+function whiteBal(Rl,Gl,Bl,lum,mb){
+  const v=[];for(let i=0;i<mb.length;i++)if(mb[i])v.push(lum[i]);const t=pct(v,0.6);
+  const r=[],g=[],b=[];for(let i=0;i<mb.length;i++)if(mb[i]&&lum[i]>t){r.push(Rl[i]);g.push(Gl[i]);b.push(Bl[i])}
+  let c=[pct(r,.5),pct(g,.5),pct(b,.5)].map(x=>Math.max(x,1e-4));const yv=c[0]*0.2126+c[1]*0.7152+c[2]*0.0722;c=c.map(x=>Math.pow(x/yv,0.7));
+  const y2=c[0]*0.2126+c[1]*0.7152+c[2]*0.0722;return c.map(x=>x/y2)
+}
+/* 写真とマスクから「日陰を残した照明」と「壁の凹凸」を推定する（わが家写真の事前処理と同じ考え方） */
+function analyze(rgba,W,H,mMain,mSide){
+  const N=W*H,sc=Math.max(W,H)/2576;
+  const Rl=new Float32Array(N),Gl=new Float32Array(N),Bl=new Float32Array(N),lum=new Float32Array(N);
+  for(let i=0;i<N;i++){const r=S2L[rgba[i*4]],g=S2L[rgba[i*4+1]],b=S2L[rgba[i*4+2]];Rl[i]=r;Gl[i]=g;Bl[i]=b;lum[i]=0.2126*r+0.7152*g+0.0722*b}
+  const mbM=new Uint8Array(N),mbS=new Uint8Array(N);let nM=0,nS=0;
+  for(let i=0;i<N;i++){if(mMain[i]>128){mbM[i]=1;nM++}else if(mSide[i]>128){mbS[i]=1;nS++}}
+  const hasM=nM>200,hasS=nS>200,R0=0.80;
+  let LsM=null,wbM=null,medM=0,LsS=null,wbS=null,medS=1,fine=null,coarse=null;
+  if(hasM){
+    const {Ls:Lc}=cleanLight(lum,mbM,W,H,odd(151*sc),28*sc,0.55,1.10);
+    const P=polyfit(mbM,Lc,W,H);const lb=gauss(lum,W,H,3*sc);
+    const Pm=new Float32Array(N);for(let i=0;i<N;i++)Pm[i]=P(i%W,(i/W)|0);
+    let rows=new Float32Array(H);const rc=Math.max(10,40*sc);
+    for(let y=0;y<H;y++){const v=[];for(let x=0;x<W;x++){const i=y*W+x;if(mbM[i])v.push(lb[i]-Pm[i])}rows[y]=v.length>rc?pct(v,0.5):0}
+    rows=gauss1d(rows,Math.max(2,6*sc));
+    let cols=new Float32Array(W);const cc=Math.max(15,60*sc);
+    for(let x=0;x<W;x++){const v=[];for(let y=0;y<H;y++){const i=y*W+x;if(mbM[i])v.push(lb[i]-Pm[i]-rows[y])}cols[x]=v.length>cc?pct(v,0.8):0}
+    cols=gauss1d(cols,70*sc);for(let x=0;x<W;x++)cols[x]=Math.min(cols[x],0);
+    const v=[];for(let i=0;i<N;i++)if(mbM[i])v.push(lum[i]);const p90=pct(v,0.9);
+    LsM=new Float32Array(N);const lv=[];
+    for(let i=0;i<N;i++){const y=(i/W)|0,x=i%W;LsM[i]=Math.min(1.12*p90,Math.max(0.5*p90,Pm[i]+rows[y]+cols[x]));if(mbM[i])lv.push(LsM[i])}
+    medM=pct(lv,0.5);wbM=whiteBal(Rl,Gl,Bl,lum,mbM);
+    const bl=gauss(lum,W,H,Math.max(1,2*sc));fine=new Float32Array(N);for(let i=0;i<N;i++)fine[i]=lum[i]/(bl[i]+1e-4)-1;
+    const st=gauss(fine,W,H,Math.max(0.8,1.2*sc),45*sc);for(let i=0;i<N;i++)fine[i]=Math.min(0.07,Math.max(-0.06,fine[i]-st[i]))*0.6;
+  }
+  if(hasS){
+    const {Ls}=cleanLight(lum,mbS,W,H,odd(41*sc),18*sc,0.55,1.10);LsS=Ls;
+    const lv=[];for(let i=0;i<N;i++)if(mbS[i])lv.push(Ls[i]);medS=pct(lv,0.5)||1;
+    wbS=hasM?wbM:whiteBal(Rl,Gl,Bl,lum,mbS);
+    const bl=gauss(lum,W,H,10*sc);coarse=new Float32Array(N);for(let i=0;i<N;i++)coarse[i]=Math.min(0.35,Math.max(-0.35,lum[i]/(bl[i]+1e-4)-1))*0.9;
+  }
+  // 境目を写真の輪郭に沿わせる（ガイド付きフィルタ：He et al. の手法をJSで実装）
+  const lumS=new Float32Array(N);for(let i=0;i<N;i++)lumS[i]=(0.2126*rgba[i*4]+0.7152*rgba[i*4+1]+0.0722*rgba[i*4+2])/255;
+  const gr=Math.max(2,Math.round(3*sc*1.8));
+  const fa=m=>{const f=new Float32Array(N);for(let i=0;i<N;i++)f[i]=m[i]>128?1:0;
+    const q=guided(lumS,f,W,H,gr,2e-5),near=boxMean(f,W,H,4);
+    for(let i=0;i<N;i++){if(near[i]>0&&near[i]<1)f[i]=Math.min(1,Math.max(0,q[i]))}return f};
+  const aM=hasM?fa(mMain):null,aS=hasS?fa(mSide):null;
+  const list=[];for(let i=0;i<N;i++){if((aM&&aM[i]>0.004)||(aS&&aS[i]>0.004))list.push(i)}
+  const n=list.length,idx=new Uint32Array(list),il=new Float32Array(n*3),det=new Float32Array(n),am=new Float32Array(n),as=new Float32Array(n);
+  const sideLev=medS;
+  for(let k=0;k<n;k++){const i=idx[k];const a=aM?aM[i]:0,b=aS?aS[i]:0;am[k]=a;as[k]=b;
+    const useS=hasS&&(mbS[i]||b>a||!hasM);
+    if(useS){const L=sideLev*Math.min(1.2,Math.max(0.7,LsS[i]/medS));for(let c=0;c<3;c++)il[k*3+c]=L*wbS[c]/R0;det[k]=coarse[i]}
+    else{const L=LsM[i];for(let c=0;c<3;c++)il[k*3+c]=L*wbM[c]/R0;det[k]=fine[i]}}
+  return {idx,il,det,am,as};
+}
+
+/* ---- 描画 ---- */
+let lastURL=null,pending=false,outC=null,outX=null,outD=null;
 function draw(){
-  if(!ready)return;if(pending)return;pending=true;
-  requestAnimationFrame(()=>{pending=false;
-    const m=hexRgb(BY[st.main].hex).map(s2l),s=hexRgb(BY[st.side].hex).map(s2l);
-    const D=out.data,n=idx.length;
+  if(!ready||!cur||!cur.idx)return;if(pending)return;pending=true;
+  requestAnimationFrame(()=>{pending=false;const S=cur;
+    if(!outC||outC.width!==S.W||outC.height!==S.H||outD._sid!==S.id){outC=document.createElement("canvas");outC.width=S.W;outC.height=S.H;outX=outC.getContext("2d");outD=outX.createImageData(S.W,S.H);outD.data.set(S.base);outD._sid=S.id}
+    const g=S.gain||1;
+    const m=hexRgb(BY[st.main].hex).map(x=>s2l(x)*g),s=hexRgb(BY[st.side].hex).map(x=>s2l(x)*g);
+    const D=outD.data,base=S.base,idx=S.idx,il=S.il,det=S.det,am=S.am,as=S.as,n=idx.length;
     for(let k=0;k<n;k++){const p=idx[k]*4,a=am[k],b=as[k],f=1+det[k];
       for(let ch=0;ch<3;ch++){const l=il[k*3+ch]*f;let v=base[p+ch];
         if(a>0){const c=toS[Math.min(4095,Math.max(0,Math.round(m[ch]*l*4095)))];v=v*(1-a)+c*a}
         if(b>0){const c=toS[Math.min(4095,Math.max(0,Math.round(s[ch]*l*4095)))];v=v*(1-b)+c*b}
         D[p+ch]=v;}}
-    ctx.putImageData(out,0,0);
-    canvas.toBlob(bl=>{if(!bl)return;const u=URL.createObjectURL(bl);$("view").src=u;if(lastURL)URL.revokeObjectURL(lastURL);lastURL=u},"image/jpeg",0.92);
+    outX.putImageData(outD,0,0);
+    outC.toBlob(bl=>{if(!bl)return;const u=URL.createObjectURL(bl);if(!photo.classList.contains("before"))$("view").src=u;if(lastURL)URL.revokeObjectURL(lastURL);lastURL=u},"image/jpeg",0.92);
   });
 }
 
-/* ---------- events ---------- */
+/* ---- 写真（シーン）の保存：IndexedDB。使えない環境ではこのページを開いている間だけ保持 ---- */
+let idb=null;
+function idbOpen(){return new Promise(res=>{try{const r=indexedDB.open("wallsim",1);r.onupgradeneeded=()=>r.result.createObjectStore("scenes",{keyPath:"id"});r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}})}
+function idbTx(mode,fn){return new Promise(res=>{if(!idb)return res(null);try{const t=idb.transaction("scenes",mode);const s=t.objectStore("scenes");const r=fn(s);t.oncomplete=()=>res(r&&r.result!==undefined?r.result:true);t.onerror=()=>res(null)}catch(e){res(null)}})}
+const memStore={};
+async function storeAll(){const r=await idbTx("readonly",s=>s.getAll());return r||Object.values(memStore)}
+async function storePut(rec){memStore[rec.id]=rec;await idbTx("readwrite",s=>s.put(rec))}
+async function storeDel(id){delete memStore[id];await idbTx("readwrite",s=>s.delete(id))}
+function canvasBlob(c,type,q){return new Promise(r=>c.toBlob(r,type,q))}
+function maskCanvas(mM,mS,W,H){const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");const d=x.createImageData(W,H);for(let i=0;i<W*H;i++){d.data[i*4]=mM[i];d.data[i*4+1]=mS[i];d.data[i*4+3]=255}x.putImageData(d,0,0);return c}
+async function blobPixels(blob,W,H){const u=URL.createObjectURL(blob);try{const im=await loadImg(u);return pixels(im,W,H)}finally{URL.revokeObjectURL(u)}}
+async function hydrate(S){ // 保存データから解析済みシーンを作る
+  if(S.idx)return S;
+  if(!S.base)S.base=await blobPixels(S.rec.photo,S.W,S.H);
+  if(!S.mMain){const mp=await blobPixels(S.rec.mask,S.W,S.H);S.mMain=new Uint8Array(S.W*S.H);S.mSide=new Uint8Array(S.W*S.H);for(let i=0;i<S.W*S.H;i++){S.mMain[i]=mp[i*4];S.mSide[i]=mp[i*4+1]}}
+  await new Promise(r=>setTimeout(r,30));
+  Object.assign(S,analyze(S.base,S.W,S.H,S.mMain,S.mSide));
+  if(!S.before)S.before=toDataURL(S.base,S.W,S.H);
+  return S;
+}
+
+/* ---------- 写真の切り替え ---------- */
+const photo=$("photo");
+function setPhotoBox(S){photo.style.aspectRatio=S.W+"/"+S.H}
+function renderScenes(){
+  const chips=scenes.map(S=>`<button class="scene${cur&&cur.id===S.id?" on":""}" data-scene="${S.id}" aria-pressed="${cur&&cur.id===S.id}"><img src="${S.thumb}" alt=""><span>${S.name}</span></button>`).join("");
+  $("scenes").innerHTML=chips+`<button class="scene add" id="addPhoto"><span class="plus" aria-hidden="true">＋</span><span>写真を追加</span></button>`;
+  const custom=cur&&cur.id!=="default";
+  $("sceneTools").hidden=!cur;
+  $("editMask").hidden=!custom;$("delScene").hidden=!custom;
+  $("gain").value=Math.round((cur&&cur.gain||1)*100);$("gainVal").textContent=$("gain").value+"%";
+  $("delScene").textContent="この写真を削除";delArm=false;
+}
+async function selectScene(id){
+  const S=scenes.find(s=>s.id===id);if(!S)return;
+  cur=S;renderScenes();setPhotoBox(S);
+  try{localStorage.setItem("wallsim.scene",id)}catch(e){}
+  if(!S.idx){showLoading("壁の日陰と凹凸を解析中…");try{await hydrate(S)}catch(e){showLoading("この写真を読み込めませんでした");return}}
+  if(cur!==S)return;hideLoading();draw();
+}
+function showLoading(t){let l=$("loading");if(!l){l=document.createElement("div");l.className="loading";l.id="loading";photo.appendChild(l)}l.textContent=t}
+function hideLoading(){const l=$("loading");if(l)l.remove()}
+function makeThumb(rgba,W,H){const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");const d=x.createImageData(W,H);d.data.set(rgba);x.putImageData(d,0,0);
+  const t=document.createElement("canvas");const s=96/Math.max(W,H);t.width=Math.round(W*s);t.height=Math.round(H*s);t.getContext("2d").drawImage(c,0,0,t.width,t.height);return t.toDataURL("image/jpeg",0.8)}
+
+/* ---------- 写真を追加 ---------- */
+const fileIn=$("fileIn");
+async function readPhoto(file){
+  const u=URL.createObjectURL(file);
+  try{const im=await loadImg(u);let w=im.naturalWidth,h=im.naturalHeight;
+    const s=Math.min(1,1440/Math.max(w,h),1080/Math.min(w,h));const W=Math.max(1,Math.round(w*s)),H=Math.max(1,Math.round(h*s));
+    return {W,H,rgba:pixels(im,W,H)}}finally{URL.revokeObjectURL(u)}
+}
+fileIn.onchange=async()=>{const f=fileIn.files&&fileIn.files[0];fileIn.value="";if(!f)return;
+  try{const p=await readPhoto(f);openEditor({isNew:true,W:p.W,H:p.H,base:p.rgba,mMain:new Uint8Array(p.W*p.H),mSide:new Uint8Array(p.W*p.H)})}
+  catch(e){$("sceneMsg").textContent="この画像は読み込めませんでした。JPEGかPNGの写真を選んでください。"}};
+
+/* ---------- 範囲エディタ ---------- */
+const ed={S:null,layer:"main",tool:"wand",tol:14,brush:24,z:1,tx:0,ty:0,s0:1,undo:[],lab:null};
+const edEl=$("editor"),vp=$("edVp"),wrap=$("edWrap"),cvP=$("edPhoto"),cvO=$("edOver");
+let ovImg=null,ovX=null;
+function openEditor(S){
+  ed.S=S;ed.undo=[];ed.lab=null;ed.layer="main";setTool("wand");
+  cvP.width=cvO.width=S.W;cvP.height=cvO.height=S.H;
+  const px=cvP.getContext("2d");const d=px.createImageData(S.W,S.H);d.data.set(S.base);px.putImageData(d,0,0);
+  ovX=cvO.getContext("2d");ovImg=ovX.createImageData(S.W,S.H);
+  edEl.hidden=false;document.body.classList.add("editing");
+  $("edMsg").textContent="";updateLayerBtns();
+  requestAnimationFrame(()=>{fitView();paintOverlay(0,0,S.W,S.H)});
+  setTimeout(()=>{ed.lab=buildLab(S.base,S.W,S.H)},50);
+  aiPrepare(S);
+}
+function closeEditor(){edEl.hidden=true;document.body.classList.remove("editing");ed.S=null;ed.lab=null;ed.undo=[]}
+function fitView(){const r=vp.getBoundingClientRect();ed.s0=Math.min(r.width/ed.S.W,r.height/ed.S.H);ed.z=1;ed.tx=(r.width-ed.S.W*ed.s0)/2;ed.ty=(r.height-ed.S.H*ed.s0)/2;applyView()}
+function applyView(){wrap.style.transform=`translate(${ed.tx}px,${ed.ty}px) scale(${ed.s0*ed.z})`;wrap.style.width=ed.S.W+"px";wrap.style.height=ed.S.H+"px";$("edZoom").textContent=Math.round(ed.z*100)+"%"}
+function zoomAt(cx,cy,nz){nz=Math.min(8,Math.max(1,nz));const k=ed.s0;const ix=(cx-ed.tx)/(k*ed.z),iy=(cy-ed.ty)/(k*ed.z);ed.z=nz;ed.tx=cx-ix*k*nz;ed.ty=cy-iy*k*nz;applyView()}
+function toImg(e){const r=vp.getBoundingClientRect();const k=ed.s0*ed.z;return{x:(e.clientX-r.left-ed.tx)/k,y:(e.clientY-r.top-ed.ty)/k}}
+const COL_M=[46,134,222,120],COL_S=[243,146,18,140];
+function paintOverlay(x0,y0,x1,y1){const S=ed.S,W=S.W,D=ovImg.data;x0=Math.max(0,x0|0);y0=Math.max(0,y0|0);x1=Math.min(W,Math.ceil(x1));y1=Math.min(S.H,Math.ceil(y1));if(x1<=x0||y1<=y0)return;
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=y*W+x,p=i*4;const c=S.mMain[i]>128?COL_M:S.mSide[i]>128?COL_S:null;
+    if(c){D[p]=c[0];D[p+1]=c[1];D[p+2]=c[2];D[p+3]=c[3]}else D[p+3]=0}
+  ovX.putImageData(ovImg,0,0,x0,y0,x1-x0,y1-y0)}
+function pushUndo(){ed.undo.push({m:ed.S.mMain.slice(),s:ed.S.mSide.slice()});if(ed.undo.length>12)ed.undo.shift()}
+function popUndo(){const u=ed.undo.pop();if(!u)return false;ed.S.mMain.set(u.m);ed.S.mSide.set(u.s);paintOverlay(0,0,ed.S.W,ed.S.H);return true}
+function layers(){return ed.layer==="main"?[ed.S.mMain,ed.S.mSide]:[ed.S.mSide,ed.S.mMain]}
+function dab(x,y,r,erase){const S=ed.S,W=S.W,H=S.H,[a,b]=layers();const r2=r*r;
+  for(let yy=Math.max(0,Math.floor(y-r));yy<=Math.min(H-1,Math.ceil(y+r));yy++)for(let xx=Math.max(0,Math.floor(x-r));xx<=Math.min(W-1,Math.ceil(x+r));xx++){
+    const dx=xx-x,dy=yy-y;if(dx*dx+dy*dy>r2)continue;const i=yy*W+xx;if(erase)a[i]=0;else{a[i]=255;b[i]=0}}}
+function strokeTo(p,q,erase){const r=ed.brush,d=Math.hypot(q.x-p.x,q.y-p.y),n=Math.max(1,Math.ceil(d/(r/3)));
+  for(let k=1;k<=n;k++){const t=k/n;dab(p.x+(q.x-p.x)*t,p.y+(q.y-p.y)*t,r,erase)}
+  paintOverlay(Math.min(p.x,q.x)-r-1,Math.min(p.y,q.y)-r-1,Math.max(p.x,q.x)+r+2,Math.max(p.y,q.y)+r+2)}
+
+function lassoFill(pts){const S=ed.S;
+  if(pts.length<3){ed.undo.pop();paintOverlay(0,0,S.W,S.H);return}
+  const c=document.createElement("canvas");c.width=S.W;c.height=S.H;const x=c.getContext("2d");x.fillStyle="#fff";x.beginPath();x.moveTo(pts[0].x,pts[0].y);for(const p of pts)x.lineTo(p.x,p.y);x.closePath();x.fill();
+  const d=x.getImageData(0,0,S.W,S.H).data;const [a,b]=layers();let n=0,skip=0;
+  // 囲んだ中の代表色（中央値）から大きく外れる窓・ドアなどは除く
+  let keep=null;const lab=ed.lab;
+  if(lab){const Ls=[],As=[],Bs=[];// なぞった線の下＝壁の色を基準にする
+    for(let k=1;k<pts.length;k++){const p=pts[k-1],q=pts[k],m=Math.max(1,Math.ceil(Math.hypot(q.x-p.x,q.y-p.y)/3));
+      for(let t=0;t<m;t++){const x=Math.round(p.x+(q.x-p.x)*t/m),y=Math.round(p.y+(q.y-p.y)*t/m);if(x<0||y<0||x>=S.W||y>=S.H)continue;const i=y*S.W+x;Ls.push(lab.L[i]);As.push(lab.A[i]);Bs.push(lab.B[i])}}
+    if(Ls.length>10){const l0=pct(Ls,.5),a0=pct(As,.5),b0=pct(Bs,.5),t=Math.max(14,ed.tol*1.4),t2=t*t;
+      keep=i=>{const dl=(lab.L[i]-l0)*0.8,da=lab.A[i]-a0,db=lab.B[i]-b0;return dl*dl+da*da+db*db<=t2}}}
+  for(let i=0;i<S.W*S.H;i++)if(d[i*4+3]>127){if(keep&&!keep(i)){skip++;continue}a[i]=255;b[i]=0;n++}
+  paintOverlay(0,0,S.W,S.H);
+  $("edMsg").textContent=n<50?"囲む範囲が小さすぎました。指で大きく囲んでください。":`囲んだ範囲を${ed.layer==="main"?"本体":"アクセント"}にしました${skip>n*0.01?"（色が大きく違う窓・ドアなどは自動で除外）":""}。残ったはみ出しは消しゴムで外せます。`}
+/* 色の近さで広げる選択（AIが使えない時の方式。日陰の明暗差は弱めに評価） */
+function buildLab(rgba,W,H){const N=W*H;const r=new Float32Array(N),g=new Float32Array(N),b=new Float32Array(N);
+  for(let i=0;i<N;i++){r[i]=rgba[i*4];g[i]=rgba[i*4+1];b[i]=rgba[i*4+2]}
+  const s=Math.max(1,Math.max(W,H)/900);const R=gauss(r,W,H,s),G=gauss(g,W,H,s),B=gauss(b,W,H,s);
+  const L=new Float32Array(N),A=new Float32Array(N),Bb=new Float32Array(N);const f=t=>t>0.008856?Math.cbrt(t):7.787*t+16/116;
+  for(let i=0;i<N;i++){const lr=s2l(R[i]/255),lg=s2l(G[i]/255),lb=s2l(B[i]/255);
+    const X=f((lr*0.4124+lg*0.3576+lb*0.1805)/0.95047),Y=f(lr*0.2126+lg*0.7152+lb*0.0722),Z=f((lr*0.0193+lg*0.1192+lb*0.9505)/1.08883);
+    L[i]=116*Y-16;A[i]=500*(X-Y);Bb[i]=200*(Y-Z)}
+  const E=new Float32Array(N);for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;const gx=(L[i+1]-L[i-1])/2,gy=(L[i+W]-L[i-W])/2,ga=(A[i+1]-A[i-1])/2,gb=(Bb[i+W]-Bb[i-W])/2;E[i]=Math.sqrt(gx*gx+gy*gy+ga*ga+gb*gb)}
+  return{L,A,B:Bb,E}}
+function seedColor(x,y){const S=ed.S,W=S.W,lab=ed.lab;let n=0,l=0,a=0,b=0;for(let yy=Math.max(0,y-2);yy<=Math.min(S.H-1,y+2);yy++)for(let xx=Math.max(0,x-2);xx<=Math.min(W-1,x+2);xx++){const i=yy*W+xx;l+=lab.L[i];a+=lab.A[i];b+=lab.B[i];n++}return[l/n,a/n,b/n]}
+function colorRegion(x,y,tol,allow){ // allow: 省略時は全体、指定時はその範囲内でつながった部分
+  const S=ed.S,W=S.W,H=S.H,N=W*H,lab=ed.lab;const [l0,a0,b0]=seedColor(x,y);const t2=tol*tol;
+  const eT=Math.max(1.2,tol*0.3);
+  const ok=i=>{if(lab.E[i]>eT)return false;const dl=(lab.L[i]-l0)*0.5,da=lab.A[i]-a0,db=lab.B[i]-b0;return dl*dl+da*da+db*db<=t2&&(!allow||allow[i])};
+  const vis=new Uint8Array(N),stack=new Int32Array(N);let sp=0;const s0=y*W+x;vis[s0]=1;stack[sp++]=s0;
+  while(sp){const i=stack[--sp];const xx=i%W;
+    const nb=[xx>0?i-1:-1,xx<W-1?i+1:-1,i>=W?i-W:-1,i<N-W?i+W:-1];
+    for(const j of nb){if(j<0||vis[j])continue;if(ok(j)){vis[j]=1;stack[sp++]=j}else vis[j]=2}}
+  for(let i=0;i<N;i++)vis[i]=vis[i]===1?1:0;
+  // 選択範囲の内側に残った細い線（目地・汚れ）を埋める
+  const f=new Float32Array(N);for(let i=0;i<N;i++)f[i]=vis[i];const m=boxMean(f,W,H,2);
+  for(let i=0;i<N;i++)if(!vis[i]&&m[i]>0.55&&(!allow||allow[i]))vis[i]=1;
+  return vis}
+
+/* AIの自動選択（Google MediaPipe Interactive Segmenter / Apache-2.0。端末内で動き、写真は送信されない） */
+const AI={state:"idle",seg:null,err:null};
+const MP_VER="0.10.14";
+const MP_MODELS=["https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite",
+  "https://storage.googleapis.com/mediapipe-models/interactive_segmenter_v2/magic_touch/int8/latest/interactive_segmentation.task"];
+async function aiLoad(){
+  if(AI.state==="ready"||AI.state==="loading")return;AI.state="loading";aiStatus();
+  try{const mod=await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/vision_bundle.mjs`);
+    const fs=await mod.FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/wasm`);
+    let last=null;for(const m of MP_MODELS){try{AI.seg=await mod.InteractiveSegmenter.createFromOptions(fs,{baseOptions:{modelAssetPath:m},outputCategoryMask:false,outputConfidenceMasks:true});break}catch(e){last=e}}
+    if(!AI.seg)throw last||new Error("model");AI.state="ready";
+  }catch(e){AI.state="fail";AI.err=e;console.warn("AI選択を使えません",e)}
+  aiStatus();
+}
+function aiStatus(){const el=$("aiState");if(!el)return;
+  el.textContent=AI.state==="ready"?"AI選択：オン":AI.state==="loading"?"AI選択：準備中…":AI.state==="fail"?"AI選択：使えないため色の近さで選択":"";
+  el.dataset.s=AI.state}
+let aiCanvas=null;
+function aiPrepare(S){aiCanvas=document.createElement("canvas");aiCanvas.width=S.W;aiCanvas.height=S.H;const x=aiCanvas.getContext("2d");const d=x.createImageData(S.W,S.H);d.data.set(S.base);x.putImageData(d,0,0);aiLoad()}
+function aiRegion(x,y){ // 0..1の信頼度マスクを写真サイズで返す
+  const S=ed.S;let out=null;
+  const res=AI.seg.segment(aiCanvas,{keypoint:{x:(x+0.5)/S.W,y:(y+0.5)/S.H}});
+  try{const mk=res.confidenceMasks&&res.confidenceMasks[0];if(!mk)return null;
+    const f=mk.getAsFloat32Array(),mw=mk.width,mh=mk.height;out=new Uint8Array(S.W*S.H);
+    for(let yy=0;yy<S.H;yy++){const sy=Math.min(mh-1,Math.floor(yy*mh/S.H));for(let xx=0;xx<S.W;xx++){const sx=Math.min(mw-1,Math.floor(xx*mw/S.W));out[yy*S.W+xx]=f[sy*mw+sx]>0.5?1:0}}
+  }finally{try{res.close&&res.close()}catch(e){}}
+  return out}
+function autoSelect(p){
+  const S=ed.S;if(!ed.lab){$("edMsg").textContent="準備中です。もう一度タップしてください。";return}
+  const x=Math.min(S.W-1,Math.max(0,Math.round(p.x))),y=Math.min(S.H-1,Math.max(0,Math.round(p.y)));
+  let region=null,how="色";
+  if(AI.state==="ready"){try{const ai=aiRegion(x,y);
+      if(ai&&ai[y*S.W+x]){region=colorRegion(x,y,ed.tol*1.8,ai);how="AI"} // AIの範囲内で、窓など色の違う所は除く
+    }catch(e){console.warn(e)}}
+  if(!region)region=colorRegion(x,y,ed.tol);
+  pushUndo();const [a,b]=layers();let n=0;for(let i=0;i<region.length;i++)if(region[i]&&b[i]<=128){a[i]=255;n++}
+  paintOverlay(0,0,S.W,S.H);
+  $("edMsg").textContent=`${how==="AI"?"AIで":"色の近さで"}${(n/S.W/S.H*100).toFixed(1)}%を選択しました。広すぎ・狭すぎは「選択の広さ」で調整して選び直せます。`;
+}
+
+/* 操作：1本指＝ツール、2本指＝拡大・移動、ホイール＝拡大 */
+const ptrs=new Map();let gest=null,pinch=null;
+vp.addEventListener("pointerdown",e=>{if(!ed.S)return;vp.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===2){if(gest&&(gest.type==="paint"||gest.type==="lasso")){popUndo()}gest=null;
+    const [a,b]=[...ptrs.values()];const r=vp.getBoundingClientRect();pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,z:ed.z,mx:(a.x+b.x)/2-r.left,my:(a.y+b.y)/2-r.top,tx:ed.tx,ty:ed.ty};return}
+  if(ptrs.size>2)return;
+  if(ed.tool==="lasso"){pushUndo();const p=toImg(e);gest={type:"lasso",pts:[p]};return}
+  if(ed.tool==="brush"||ed.tool==="erase"){pushUndo();const p=toImg(e);gest={type:"paint",last:p};strokeTo(p,p,ed.tool==="erase")}
+  else gest={type:ed.tool==="pan"?"pan":"tap",sx:e.clientX,sy:e.clientY,tx:ed.tx,ty:ed.ty,moved:false};
+});
+vp.addEventListener("pointermove",e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch&&ptrs.size>=2){const [a,b]=[...ptrs.values()];const r=vp.getBoundingClientRect();const d=Math.hypot(a.x-b.x,a.y-b.y)||1;
+    const mx=(a.x+b.x)/2-r.left,my=(a.y+b.y)/2-r.top;const nz=Math.min(8,Math.max(1,pinch.z*d/pinch.d));
+    const k=ed.s0;const ix=(pinch.mx-pinch.tx)/(k*pinch.z),iy=(pinch.my-pinch.ty)/(k*pinch.z);ed.z=nz;ed.tx=mx-ix*k*nz;ed.ty=my-iy*k*nz;applyView();return}
+  if(!gest)return;
+  if(gest.type==="paint"){const p=toImg(e);strokeTo(gest.last,p,ed.tool==="erase");gest.last=p}
+  else if(gest.type==="lasso"){const p=toImg(e);const q=gest.pts[gest.pts.length-1];gest.pts.push(p);
+    ovX.save();ovX.strokeStyle=ed.layer==="main"?"rgb(46,134,222)":"rgb(243,146,18)";ovX.lineWidth=3/(ed.s0*ed.z);ovX.setLineDash([]);ovX.beginPath();ovX.moveTo(q.x,q.y);ovX.lineTo(p.x,p.y);ovX.stroke();ovX.restore()}
+  else{const dx=e.clientX-gest.sx,dy=e.clientY-gest.sy;if(Math.hypot(dx,dy)>8)gest.moved=true;if(gest.moved||gest.type==="pan"){ed.tx=gest.tx+dx;ed.ty=gest.ty+dy;applyView()}}
+});
+function ptrEnd(e){if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
+  if(pinch){if(ptrs.size<2)pinch=null;gest=null;return}
+  if(gest&&gest.type==="lasso"){if(e.type==="pointerup")lassoFill(gest.pts);else{ed.undo.pop();paintOverlay(0,0,ed.S.W,ed.S.H)}gest=null;return}
+  if(gest&&gest.type==="tap"&&!gest.moved&&e.type==="pointerup")autoSelect(toImg(e));
+  gest=null}
+["pointerup","pointercancel"].forEach(t=>vp.addEventListener(t,ptrEnd));
+vp.addEventListener("wheel",e=>{if(!ed.S)return;e.preventDefault();const r=vp.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,ed.z*(e.deltaY<0?1.2:1/1.2))},{passive:false});
+function setTool(t){ed.tool=t;document.querySelectorAll("[data-tool]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.tool===t));
+  const sl=$("edSize");if(t==="lasso"){}else if(t==="wand"){$("edSizeLab").textContent="選択の広さ";sl.min=4;sl.max=40;sl.value=ed.tol}else{$("edSizeLab").textContent="ブラシの太さ";sl.min=4;sl.max=120;sl.value=ed.brush}
+  $("edSizeRow").hidden=t==="pan"||t==="lasso";vp.dataset.tool=t}
+function updateLayerBtns(){$("lMain").setAttribute("aria-pressed",ed.layer==="main");$("lSide").setAttribute("aria-pressed",ed.layer==="side")}
+document.querySelectorAll("[data-tool]").forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+$("edSize").oninput=e=>{const v=+e.target.value;if(ed.tool==="wand")ed.tol=v;else ed.brush=v};
+$("lMain").onclick=()=>{ed.layer="main";updateLayerBtns()};$("lSide").onclick=()=>{ed.layer="side";updateLayerBtns()};
+$("edUndo").onclick=()=>{if(!popUndo())$("edMsg").textContent="これ以上は戻せません。"};
+$("edClear").onclick=()=>{pushUndo();layers()[0].fill(0);paintOverlay(0,0,ed.S.W,ed.S.H)};
+$("edIn").onclick=()=>{const r=vp.getBoundingClientRect();zoomAt(r.width/2,r.height/2,ed.z*1.5)};
+$("edOut").onclick=()=>{const r=vp.getBoundingClientRect();zoomAt(r.width/2,r.height/2,ed.z/1.5)};
+$("edFit").onclick=fitView;
+$("edCancel").onclick=closeEditor;
+window.addEventListener("resize",()=>{if(ed.S)fitView()});
+$("edDone").onclick=async()=>{
+  const S=ed.S;let nm=0,ns=0;for(let i=0;i<S.W*S.H;i++){if(S.mMain[i]>128)nm++;if(S.mSide[i]>128)ns++}
+  if(nm<300&&ns<300){$("edMsg").textContent="本体かアクセントの範囲を1か所以上選んでから完了してください。";return}
+  $("edDone").disabled=true;$("edMsg").textContent="壁の日陰と凹凸を解析しています…";
+  await new Promise(r=>setTimeout(r,40));
+  try{
+    const res=analyze(S.base,S.W,S.H,S.mMain,S.mSide);
+    let T;
+    if(S.isNew){const n=scenes.filter(s=>s.id!=="default").length+1;
+      T={id:"p"+Date.now().toString(36),name:"写真"+n,W:S.W,H:S.H,base:S.base,mMain:S.mMain,mSide:S.mSide,gain:1,thumb:makeThumb(S.base,S.W,S.H),before:toDataURL(S.base,S.W,S.H)};scenes.push(T)}
+    else{T=S.ref;T.mMain=S.mMain;T.mSide=S.mSide}
+    Object.assign(T,res);
+    const pc=document.createElement("canvas");pc.width=T.W;pc.height=T.H;const px=pc.getContext("2d");const d=px.createImageData(T.W,T.H);d.data.set(T.base);px.putImageData(d,0,0);
+    T.rec={id:T.id,name:T.name,W:T.W,H:T.H,gain:T.gain,thumb:T.thumb,created:T.rec?T.rec.created:Date.now(),
+      photo:T.rec?T.rec.photo:await canvasBlob(pc,"image/jpeg",0.92),mask:await canvasBlob(maskCanvas(T.mMain,T.mSide,T.W,T.H),"image/png")};
+    await storePut(T.rec);
+    closeEditor();outD=null;await selectScene(T.id);
+  }catch(e){console.error(e);$("edMsg").textContent="解析に失敗しました。範囲を少し広めに選び直してみてください。"}
+  finally{$("edDone").disabled=false}
+};
+
+/* ---------- 既存の操作 ---------- */
 $("tMain").onclick=()=>{st.target="main";refreshUI()};
 $("tSide").onclick=()=>{st.target="side";refreshUI()};
 $("palette").onclick=e=>{const b=e.target.closest(".sw");if(!b)return;st[st.target]=b.dataset.code;refreshUI();draw()};
@@ -336,15 +755,41 @@ $("save").onclick=()=>{if(!favs.some(f=>f.main===st.main&&f.side===st.side)){fav
   $("save").textContent="追加しました";setTimeout(()=>$("save").textContent="お気に入りに追加",1400)};
 $("favs").onclick=e=>{const d=e.target.closest("[data-del]");if(d){favs.splice(+d.dataset.del,1);persist();renderFavs();return}
   const a=e.target.closest("[data-apply]");if(a){const f=favs[+a.dataset.apply];st.main=f.main;st.side=f.side;refreshUI();draw();window.scrollTo({top:0,behavior:"smooth"})}};
-const hold=$("hold"),photo=$("photo");
-function showBefore(on){if(!ready)return;photo.classList.toggle("before",on);$("view").src=on?window.BEFORE:lastURL}
+const hold=$("hold");
+function showBefore(on){if(!ready||!cur||!cur.before)return;photo.classList.toggle("before",on);$("view").src=on?cur.before:lastURL}
 hold.addEventListener("pointerdown",e=>{e.preventDefault();showBefore(true)});
 ["pointerup","pointerleave","pointercancel"].forEach(t=>hold.addEventListener(t,()=>{if(photo.classList.contains("before"))showBefore(false)}));
 hold.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();showBefore(true)}});
 hold.addEventListener("keyup",()=>showBefore(false));
 hold.addEventListener("contextmenu",e=>e.preventDefault());
+$("scenes").onclick=e=>{if(e.target.closest("#addPhoto")){$("sceneMsg").textContent="";fileIn.click();return}const b=e.target.closest("[data-scene]");if(b)selectScene(b.dataset.scene)};
+$("editMask").onclick=async()=>{const T=cur;if(!T||T.id==="default")return;await hydrate(T);openEditor({isNew:false,ref:T,W:T.W,H:T.H,base:T.base,mMain:T.mMain.slice(),mSide:T.mSide.slice()})};
+let delArm=false;
+$("delScene").onclick=async()=>{const T=cur;if(!T||T.id==="default")return;
+  if(!delArm){delArm=true;$("delScene").textContent="もう一度押すと削除";setTimeout(()=>{delArm=false;$("delScene").textContent="この写真を削除"},3000);return}
+  await storeDel(T.id);scenes=scenes.filter(s=>s!==T);outD=null;selectScene("default")};
+let gainT=null;
+$("gain").oninput=e=>{if(!cur)return;cur.gain=+e.target.value/100;$("gainVal").textContent=e.target.value+"%";draw();
+  clearTimeout(gainT);gainT=setTimeout(()=>{if(cur.id==="default"){try{localStorage.setItem("wallsim.gain",String(cur.gain))}catch(e){}}else if(cur.rec){cur.rec.gain=cur.gain;storePut(cur.rec)}},400)};
 
-refreshUI();init();
+async function init(){
+  refreshUI();
+  try{const D=await loadDefaultScene();D.id="default";D.name="わが家（標準）";D.thumb=makeThumb(D.base,D.W,D.H);
+    try{D.gain=parseFloat(localStorage.getItem("wallsim.gain"))||1}catch(e){D.gain=1}
+    scenes.push(D);ready=true;
+  }catch(e){showLoading("写真を読み込めませんでした。ページを再読み込みしてください。")}
+  idb=await idbOpen();
+  if(!idb)$("sceneMsg").textContent="この環境では追加した写真を保存できないため、ページを閉じると消えます。";
+  const recs=(await storeAll())||[];recs.sort((a,b)=>a.created-b.created);
+  for(const r of recs)scenes.push({id:r.id,name:r.name,W:r.W,H:r.H,gain:r.gain||1,thumb:r.thumb,rec:r});
+  ready=true;
+  let want="default";try{want=localStorage.getItem("wallsim.scene")||"default"}catch(e){}
+  if(!scenes.find(s=>s.id===want))want=scenes[0]?scenes[0].id:null;
+  if(want)await selectScene(want);else renderScenes();
+}
+init();
+window.__wallsim={analyze,scenes:()=>scenes,openEditor,autoSelect:p=>autoSelect(p),ed,AI};
+
 if("serviceWorker" in navigator&&location.protocol==="https:"&&!/claude|claudeusercontent/.test(location.hostname)){try{navigator.serviceWorker.register("sw.js").catch(()=>{})}catch(e){}}
 </script>
 </body>
