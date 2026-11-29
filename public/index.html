@@ -206,7 +206,7 @@ body.editing{overflow:hidden}
   <div class="targets" role="group" aria-label="塗る場所">
     <button class="target" id="tMain" aria-pressed="true">
       <span class="chip" id="chipMain"></span>
-      <span class="t"><span class="lab">本体（塗り壁・広い面）</span><span class="nm" id="nmMain"></span><span class="sc" id="scMain"></span></span>
+      <span class="t"><span class="lab">本体（ジョリパット）</span><span class="nm" id="nmMain"></span><span class="sc" id="scMain"></span></span>
     </button>
     <button class="target" id="tSide" aria-pressed="false">
       <span class="chip" id="chipSide"></span>
@@ -226,7 +226,7 @@ body.editing{overflow:hidden}
 
   <section>
     <h2>おすすめの組み合わせ</h2>
-    <p class="note">汚れやすい塗り壁には土埃が目立ちにくい色を、汚れに強いサイディングには差し色を合わせています。</p>
+    <p class="note">凹凸があって汚れやすいジョリパットには土埃が目立ちにくい色を、汚れに強いサイディングには差し色を合わせています。</p>
     <div class="presets" id="presets"></div>
   </section>
 
@@ -267,7 +267,7 @@ body.editing{overflow:hidden}
   <div class="edPanel">
     <div class="edStep"><p id="edStepTxt"></p><button class="btn primary" id="edNext"></button></div>
     <div class="seg" role="group" aria-label="指定する場所">
-      <button class="btn" id="lMain" aria-pressed="true"><span class="layerDot" style="background:rgb(46,134,222)"></span>本体（塗り壁）</button>
+      <button class="btn" id="lMain" aria-pressed="true"><span class="layerDot" style="background:rgb(46,134,222)"></span>本体（ジョリパット）</button>
       <button class="btn" id="lSide" aria-pressed="false"><span class="layerDot" style="background:rgb(243,146,18)"></span>アクセント</button>
       <button class="btn" id="lRoof" aria-pressed="false"><span class="layerDot" style="background:rgb(155,89,182)"></span>屋根</button>
     </div>
@@ -356,7 +356,7 @@ function renderTargets(){
   const r=BY[st.roof];$("chipRoof").style.background=r.hex;$("nmRoof").textContent=label(st.roof);
   const hasRoof=!!(cur&&cur.hasRoof);$("scRoof").textContent=hasRoof?"アステック 遮熱屋根塗料の全20色から":"この写真は屋根の範囲が未指定（「塗る範囲を直す」で指定できます）";
   $("tMain").setAttribute("aria-pressed",st.target==="main");$("tSide").setAttribute("aria-pressed",st.target==="side");$("tRoof").setAttribute("aria-pressed",st.target==="roof");
-  $("palTitle").textContent=st.target==="main"?"本体（塗り壁）の色を選ぶ":st.target==="side"?"アクセント（サイディング）の色を選ぶ":"屋根の色を選ぶ（屋根専用カラー）";
+  $("palTitle").textContent=st.target==="main"?"本体（ジョリパット）の色を選ぶ":st.target==="side"?"アクセント（サイディング）の色を選ぶ":"屋根の色を選ぶ（屋根専用カラー）";
   $("now").textContent=`本体 ${label(st.main)} ／ アクセント ${label(st.side)}`+(hasRoof?` ／ 屋根 ${label(st.roof)}`:"");
   $("recSec").hidden=st.target==="roof";
 }
@@ -457,14 +457,13 @@ let scenes=[],cur=null,ready=false;
 function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error(String(src)));i.src=src})}
 function pixels(img,W,H){const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(img,0,0,W,H);return x.getImageData(0,0,W,H).data}
 function toDataURL(rgba,W,H,q){const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");const d=x.createImageData(W,H);d.data.set(rgba);x.putImageData(d,0,0);return c.toDataURL("image/jpeg",q||0.9)}
-async function loadDefaultScene(){
+async function loadDefaultScene(){ // 標準の写真も、追加した写真と同じ解析（陰影・凹凸を残す塗り方、今の汚れの位置から経年汚れ）
   const W=1080,H=1444;
-  const [b,i,a]=await Promise.all([loadImg("base.jpg"),loadImg("illum.png"),loadImg("aux.png")]);
-  const base=pixels(b,W,H),ip=pixels(i,W,H),ap=pixels(a,W,H);
-  const list=[];for(let p=0;p<W*H;p++){if(ap[p*4]>0||ap[p*4+1]>0)list.push(p)}
-  const n=list.length,idx=new Uint32Array(list),il=new Float32Array(n*3),det=new Float32Array(n),am=new Float32Array(n),as=new Float32Array(n);
-  for(let k=0;k<n;k++){const p=idx[k]*4;il[k*3]=ip[p]/255*IMAX;il[k*3+1]=ip[p+1]/255*IMAX;il[k*3+2]=ip[p+2]/255*IMAX;am[k]=ap[p]/255;as[k]=ap[p+1]/255;det[k]=(ap[p+2]-128)/600;}
-  return {W,H,base,idx,il,det,am,as,ar:new Float32Array(n),hasRoof:false,before:toDataURL(base,W,H)};
+  const [b,a]=await Promise.all([loadImg("base.jpg"),loadImg("aux.png")]);
+  const base=pixels(b,W,H),ap=pixels(a,W,H),N=W*H,mM=new Uint8Array(N),mS=new Uint8Array(N);
+  for(let p=0;p<N;p++){mM[p]=ap[p*4]>127?255:0;mS[p]=ap[p*4+1]>127&&ap[p*4]<=127?255:0}
+  await new Promise(r=>setTimeout(r,30));
+  return Object.assign({W,H,base,before:toDataURL(base,W,H)},analyze(base,W,H,mM,mS,null));
 }
 
 /* ---- 画像処理の部品（高速なボックスぼかし・横方向クロージング・多項式フィット） ---- */
@@ -563,7 +562,7 @@ function analyze(rgba,W,H,mMain,mSide,mRoof){
   const hasM=nM>200,hasS=nS>200;let R0=0.80;
   let LsM=null,wbM=null,medM=0,LsS=null,wbS=null,medS=1,fine=null,coarse=null,stM=null,stS=null,stR=null;
   if(hasM){
-    const f=shadeField(lum,mbM,W,H,sc,odd(111*sc),Math.max(0.8,1.6*sc),0.30,0.95,0.07);
+    const f=shadeField(lum,mbM,W,H,sc,odd(111*sc),Math.max(0.8,1.6*sc),0.30,0.95,0.15);
     LsM=f.S;medM=f.med;fine=f.det;stM=f.stn;wbM=whiteBal(Rl,Gl,Bl,lum,mbM);
   }
   if(hasS){
@@ -586,6 +585,8 @@ function analyze(rgba,W,H,mMain,mSide,mRoof){
   const aM=hasM?fa(mMain):null,aS=hasS?fa(mSide):null,aR=hasR?fa(mRoof):null;
   const list=[];for(let i=0;i<N;i++){if((aM&&aM[i]>0.004)||(aS&&aS[i]>0.004)||(aR&&aR[i]>0.004))list.push(i)}
   const n=list.length,idx=new Uint32Array(list),il=new Float32Array(n*3),det=new Float32Array(n),am=new Float32Array(n),as=new Float32Array(n),ar=new Float32Array(n);
+  // 面ごとの陰影を少しやわらげる（塗り替え後のきれいな壁は、汚れた今の壁ほど面の明暗差が出ない。参考画像に合わせて調整）
+  {const ref=hasM?medM:medS,g=0.75;if(ref>0){if(LsM)for(let i=0;i<N;i++)LsM[i]=ref*Math.pow(LsM[i]/ref,g);if(LsS)for(let i=0;i<N;i++)LsS[i]=ref*Math.pow(LsS[i]/ref,g)}}
   // 明るさの基準：きれいにした壁の日なた側（上位25%）で、色見本の色がそのまま出る明るさを当てる
   {const ref=hasM?LsM:hasS?LsS:null,mb=hasM?mbM:mbS;if(ref){const v=[];for(let i=0;i<N;i+=3)if(mb[i])v.push(ref[i]);const p=pct(v,0.75);if(p>0)R0=Math.min(0.80,Math.max(0.35,p))}}
   const sideLev=medS,stn=new Float32Array(n);
@@ -924,7 +925,7 @@ function setTool(t){ed.tool=t;document.querySelectorAll("[data-tool]").forEach(b
   const sl=$("edSize");if(t==="lasso"){}else if(t==="wand"){$("edSizeLab").textContent="選択の広さ";sl.min=4;sl.max=40;sl.value=ed.tol}else{$("edSizeLab").textContent="ブラシの太さ";sl.min=4;sl.max=120;sl.value=ed.brush}
   $("edSizeRow").hidden=t==="pan"||t==="lasso";$("edSnap").hidden=t!=="brush";vp.dataset.tool=t}
 function updateLayerBtns(){$("lMain").setAttribute("aria-pressed",ed.layer==="main");$("lSide").setAttribute("aria-pressed",ed.layer==="side");$("lRoof").setAttribute("aria-pressed",ed.layer==="roof");
-  if(ed.layer==="main"){$("edStepTxt").innerHTML="<b>ステップ1／3　本体（塗り壁）</b>壁をタップすると、色の近い範囲がまとめて青く選ばれます";$("edNext").textContent="次へ"}
+  if(ed.layer==="main"){$("edStepTxt").innerHTML="<b>ステップ1／3　本体（ジョリパット）</b>壁をタップすると、色の近い範囲がまとめて青く選ばれます";$("edNext").textContent="次へ"}
   else if(ed.layer==="side"){$("edStepTxt").innerHTML="<b>ステップ2／3　アクセント（サイディング）</b>指でぐるっと囲むとオレンジになります。なければそのまま次へ";$("edNext").textContent="次へ"}
   else{$("edStepTxt").innerHTML="<b>ステップ3／3　屋根</b>屋根をタップするか囲むと紫になります。写っていなければそのまま完了";$("edNext").textContent="完了して塗る"}}
 document.querySelectorAll("[data-tool]").forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
@@ -973,7 +974,7 @@ $("edDone").onclick=async()=>{
 function renderView(){
   $("vLight").innerHTML=Object.entries(LIGHTS).map(([k,t])=>`<button class="btn" data-light="${k}" aria-pressed="${view.light===k}">${t}</button>`).join(" ");
   $("vAge").innerHTML=Object.entries(AGES).map(([k,t])=>`<button class="btn" data-age="${k}" aria-pressed="${String(view.age)===k}">${t}</button>`).join(" ");
-  $("viewNote").textContent=view.age?`${AGES[view.age]}の黒ずみの付き方の目安（窓や出っ張りの下の黒い雨だれ筋と、地面近くの汚れ、全体のくすみ）。本体の塗り壁は汚れやすく、サイディングは控えめに表示しています。`:"";
+  $("viewNote").textContent=view.age?`${AGES[view.age]}の黒ずみの目安。今の写真に付いている汚れと同じ場所に、年数に応じて浮き出るように表示しています（10年後＝築10年の今の汚れ具合）。`:"";
   try{localStorage.setItem("wallsim.view",JSON.stringify(view))}catch(e){}}
 $("vLight").onclick=e=>{const b=e.target.closest("[data-light]");if(!b)return;view.light=b.dataset.light;renderView();draw()};
 $("vAge").onclick=e=>{const b=e.target.closest("[data-age]");if(!b)return;view.age=+b.dataset.age;renderView();draw()};
