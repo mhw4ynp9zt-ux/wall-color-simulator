@@ -125,6 +125,11 @@ footer{margin-top:28px;font-size:11.5px;color:var(--muted);line-height:1.7}
 .sceneTools input[type=range]{flex:1;accent-color:var(--accent)}
 .sceneTools .btn{padding:6px 10px;font-size:12.5px}
 #gainVal{font-variant-numeric:tabular-nums;min-width:3.2em;color:var(--ink)}
+.viewOpts{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.vo{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.vo>span:first-child{width:2.6em;flex:none}
+.vo .btn{padding:5px 10px;font-size:12.5px}
+.vo .btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
 .msg{font-size:12px;color:var(--muted);margin:4px 0 0}
 body.editing{overflow:hidden}
 .editor{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column}
@@ -185,6 +190,11 @@ body.editing{overflow:hidden}
       <button class="btn" id="editMask" hidden>塗る範囲を直す</button>
       <button class="btn" id="delScene" hidden>この写真を削除</button>
     </div>
+    <div class="viewOpts">
+      <div class="vo" role="group" aria-label="光の条件"><span>光</span><span id="vLight"></span></div>
+      <div class="vo" role="group" aria-label="汚れ"><span>汚れ</span><span id="vAge"></span></div>
+    </div>
+    <p class="msg" id="viewNote"></p>
     <p class="msg" id="sceneMsg"></p>
     <input type="file" id="fileIn" accept="image/*" hidden>
   </div>
@@ -547,23 +557,61 @@ function analyze(rgba,W,H,mMain,mSide){
 }
 
 /* ---- 描画 ---- */
+/* ---- 見え方の条件：光（写真全体の色調）と経年の汚れ ---- */
+const LIGHTS={none:"写真のまま",sun:"晴れ",cloud:"曇り",eve:"夕方"};
+const AGES={0:"新しい塗りたて",3:"3年後",7:"7年後"};
+const view={light:"none",age:0};
+try{const v=JSON.parse(localStorage.getItem("wallsim.view")||"null");if(v&&LIGHTS[v.light]&&AGES[v.age]!==undefined)Object.assign(view,v)}catch(e){}
+const gradeCache={};
+function gradeLUT(mode){ // 写真全体にかける色調（sRGB 0-255 → 0-255、チャンネル別）
+  if(gradeCache[mode])return gradeCache[mode];
+  const P={none:{g:[1,1,1],c:1,lift:0,gam:1},sun:{g:[1.06,1.03,0.97],c:1.10,lift:0,gam:0.94},cloud:{g:[0.97,0.99,1.04],c:0.85,lift:0.03,gam:1.04},eve:{g:[1.12,0.93,0.72],c:1.04,lift:0,gam:1.10}}[mode];
+  const L=[0,1,2].map(ch=>{const t=new Uint8ClampedArray(256);for(let v=0;v<256;v++){let x=s2l(v/255)*P.g[ch];x=Math.pow(Math.max(0,x),P.gam);
+      // コントラストは中間の明るさ(0.18)を軸に対数空間で
+      x=x>0?0.18*Math.pow(x/0.18,P.c):0;x=P.lift+(1-P.lift)*x;x=Math.min(1,x);t[v]=Math.round(255*(x<=0.0031308?x*12.92:1.055*Math.pow(x,1/2.4)-0.055))}return t});
+  return gradeCache[mode]=L}
+function hash2(x,y){let h=(x*374761393+y*668265263)|0;h=(h^(h>>>13))*1274126177|0;return((h^(h>>>16))>>>0)/4294967296}
+function dirtMap(S){ // 塗る面の各点の汚れやすさ 0..1（地面に近い所の泥はね＋窓・出っ張りの下の雨だれ筋＋全体のくすみ）
+  if(S._dirtFor===S.idx)return S.dirt;
+  const W=S.W,H=S.H,N=W*H,n=S.idx.length,M=new Uint8Array(N);for(let k=0;k<n;k++)if(S.am[k]>0.5||S.as[k]>0.5)M[S.idx[k]]=1;
+  const splash=new Float32Array(N),drip=new Float32Array(N),sH=H*0.035,dH=H*0.07;
+  // 列ごとの雨だれの強さ（細い筋がまばらに出るように）
+  const colNoise=new Float32Array(W);for(let x=0;x<W;x++)colNoise[x]=hash2(x>>1,7);
+  const cn=gauss1d(colNoise,Math.max(1,W/700));let cmin=1e9,cmax=-1e9;for(const v of cn){cmin=Math.min(cmin,v);cmax=Math.max(cmax,v)}
+  for(let x=0;x<W;x++){
+    let d=1e9;for(let y=H-1;y>=0;y--){const i=y*W+x;if(M[i]){d=d>1e8?0:d+1;splash[i]=Math.exp(-d/sH)}else d=1e9}
+    let u=1e9;for(let y=0;y<H;y++){const i=y*W+x;if(M[i]){u=u>1e8?0:u+1;const s=Math.pow((cn[x]-cmin)/(cmax-cmin+1e-6),3);drip[i]=Math.exp(-u/dH)*s}else u=1e9}}
+  const grain=new Float32Array(N);for(let i=0;i<N;i++)grain[i]=hash2(i%W>>2,(i/W|0)>>2);const gs=gauss(grain,W,H,Math.max(1.5,W/400));
+  const out=new Float32Array(n);
+  for(let k=0;k<n;k++){const i=S.idx[k];out[k]=Math.min(1,(0.10+0.60*splash[i]+0.55*drip[i])*(0.65+0.7*gs[i]))}
+  S.dirt=out;S._dirtFor=S.idx;return out}
+const DUST_LIN=hexRgb("#B3A58E").map(s2l);
+
+/* ---- 描画 ---- */
 let lastURL=null,pending=false,outC=null,outX=null,outD=null;
 function draw(){
   if(!ready||!cur||!cur.idx)return;if(pending)return;pending=true;
   requestAnimationFrame(()=>{pending=false;const S=cur;
-    if(!outC||outC.width!==S.W||outC.height!==S.H||outD._sid!==S.id){outC=document.createElement("canvas");outC.width=S.W;outC.height=S.H;outX=outC.getContext("2d");outD=outX.createImageData(S.W,S.H);outD.data.set(S.base);outD._sid=S.id}
+    if(!outC||outC.width!==S.W||outC.height!==S.H||outD._sid!==S.id){outC=document.createElement("canvas");outC.width=S.W;outC.height=S.H;outX=outC.getContext("2d");outD=outX.createImageData(S.W,S.H);outD._sid=S.id;outD._grade=null}
+    const G=gradeLUT(view.light),D=outD.data,base=S.base;
+    if(outD._grade!==view.light){for(let p=0;p<D.length;p+=4){D[p]=G[0][base[p]];D[p+1]=G[1][base[p+1]];D[p+2]=G[2][base[p+2]];D[p+3]=255}outD._grade=view.light}
     const g=S.gain||1;
-    const m=hexRgb(BY[st.main].hex).map(x=>s2l(x)*g),s=hexRgb(BY[st.side].hex).map(x=>s2l(x)*g);
-    const D=outD.data,base=S.base,idx=S.idx,il=S.il,det=S.det,am=S.am,as=S.as,n=idx.length;
-    for(let k=0;k<n;k++){const p=idx[k]*4,a=am[k],b=as[k],f=1+det[k];
+    const m=hexRgb(BY[st.main].hex).map(x=>s2l(x)*g),s=hexRgb(BY[st.side].hex).map(x=>s2l(x)*g),dust=DUST_LIN.map(x=>x*g);
+    const age=view.age,dm=age?dirtMap(S):null,amt=age===3?0.35:0.65,amtS=age===3?0.20:0.38; // サイディングは汚れにくいので弱め
+    const idx=S.idx,il=S.il,det=S.det,am=S.am,as=S.as,n=idx.length;
+    for(let k=0;k<n;k++){const p=idx[k]*4,a=am[k],b=as[k],f=1+det[k];const dk=dm?dm[k]:0,wa=dk*amt,wb=dk*amtS;
       for(let ch=0;ch<3;ch++){const l=il[k*3+ch]*f;let v=base[p+ch];
-        if(a>0){const c=toS[Math.min(4095,Math.max(0,Math.round(m[ch]*l*4095)))];v=v*(1-a)+c*a}
-        if(b>0){const c=toS[Math.min(4095,Math.max(0,Math.round(s[ch]*l*4095)))];v=v*(1-b)+c*b}
-        D[p+ch]=v;}}
+        if(a>0){const alb=m[ch]*(1-wa)+dust[ch]*wa;const c=toS[Math.min(4095,Math.max(0,Math.round(alb*l*4095)))];v=v*(1-a)+c*a}
+        if(b>0){const alb=s[ch]*(1-wb)+dust[ch]*wb;const c=toS[Math.min(4095,Math.max(0,Math.round(alb*l*4095)))];v=v*(1-b)+c*b}
+        D[p+ch]=G[ch][Math.round(v)];}}
     outX.putImageData(outD,0,0);
     outC.toBlob(bl=>{if(!bl)return;const u=URL.createObjectURL(bl);if(!photo.classList.contains("before"))$("view").src=u;if(lastURL)URL.revokeObjectURL(lastURL);lastURL=u},"image/jpeg",0.92);
   });
 }
+function beforeURL(S){ // 比較用の「今の外壁」も同じ光の条件で
+  if(view.light==="none")return S.before;S._bc=S._bc||{};if(S._bc[view.light])return S._bc[view.light];
+  const G=gradeLUT(view.light),b=S.base,d=new Uint8ClampedArray(b.length);for(let p=0;p<b.length;p+=4){d[p]=G[0][b[p]];d[p+1]=G[1][b[p+1]];d[p+2]=G[2][b[p+2]];d[p+3]=255}
+  return S._bc[view.light]=toDataURL(d,S.W,S.H)}
 
 /* ---- 写真（シーン）の保存：IndexedDB。使えない環境ではこのページを開いている間だけ保持 ---- */
 let idb=null;
@@ -874,6 +922,16 @@ $("edDone").onclick=async()=>{
   finally{$("edDone").disabled=false}
 };
 
+/* ---------- 見え方の切り替え ---------- */
+function renderView(){
+  $("vLight").innerHTML=Object.entries(LIGHTS).map(([k,t])=>`<button class="btn" data-light="${k}" aria-pressed="${view.light===k}">${t}</button>`).join(" ");
+  $("vAge").innerHTML=Object.entries(AGES).map(([k,t])=>`<button class="btn" data-age="${k}" aria-pressed="${String(view.age)===k}">${t}</button>`).join(" ");
+  $("viewNote").textContent=view.age?`${AGES[view.age]}の土埃の付き方の目安（地面近くの泥はねと、窓や出っ張りの下の雨だれ）。本体の塗り壁は汚れやすく、サイディングは控えめに表示しています。`:"";
+  try{localStorage.setItem("wallsim.view",JSON.stringify(view))}catch(e){}}
+$("vLight").onclick=e=>{const b=e.target.closest("[data-light]");if(!b)return;view.light=b.dataset.light;renderView();draw()};
+$("vAge").onclick=e=>{const b=e.target.closest("[data-age]");if(!b)return;view.age=+b.dataset.age;renderView();draw()};
+renderView();
+
 /* ---------- 既存の操作 ---------- */
 $("tMain").onclick=()=>{st.target="main";refreshUI()};
 $("tSide").onclick=()=>{st.target="side";refreshUI()};
@@ -894,7 +952,7 @@ $("favs").onclick=async e=>{const d=e.target.closest("[data-del]");
     persist();renderFavs();return}
   const a=e.target.closest("[data-apply]");if(a){const f=favs[+a.dataset.apply];st.main=f.main;st.side=f.side;refreshUI();draw();window.scrollTo({top:0,behavior:"smooth"})}};
 const hold=$("hold");
-function showBefore(on){if(!ready||!cur||!cur.before)return;photo.classList.toggle("before",on);$("view").src=on?cur.before:lastURL}
+function showBefore(on){if(!ready||!cur||!cur.before)return;photo.classList.toggle("before",on);$("view").src=on?beforeURL(cur):lastURL}
 hold.addEventListener("pointerdown",e=>{e.preventDefault();showBefore(true)});
 ["pointerup","pointerleave","pointercancel"].forEach(t=>hold.addEventListener(t,()=>{if(photo.classList.contains("before"))showBefore(false)}));
 hold.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();showBefore(true)}});
