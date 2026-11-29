@@ -93,6 +93,16 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 .rec small{font-size:11.5px;color:var(--muted);line-height:1.45}
 .rec.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
 .favs{display:flex;flex-direction:column;gap:8px}
+.who[hidden]{display:none}
+.edStep{display:flex;align-items:center;gap:8px;background:var(--accent-soft);border-radius:10px;padding:8px 10px}
+.edStep p{flex:1;margin:0;font-size:12.5px;line-height:1.5}
+.edStep p b{display:block;font-size:13.5px}
+.edStep .btn{flex:none;padding:7px 10px;font-size:12.5px}
+#edSnap[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
+.who{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin:0 0 10px}
+.who input{flex:1;min-width:0;font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:7px 10px}
+.fav .by{display:block;font-size:11px;color:var(--muted)}
+.fav .x.arm{font-size:12px;color:var(--bad);font-weight:700}
 .fav{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:8px 10px}
 .fav .pair{display:flex;width:64px;height:30px;border-radius:6px;overflow:hidden;flex:none;border:1px solid rgba(0,0,0,.1)}
 .fav .pair span:first-child{flex:2}.fav .pair span:last-child{flex:1}
@@ -125,10 +135,10 @@ body.editing{overflow:hidden}
 .edVp[data-tool="pan"]{cursor:grab}
 .edWrap{position:absolute;left:0;top:0;transform-origin:0 0}
 .edWrap canvas{position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:auto}
-.edZoomBox{position:absolute;right:8px;bottom:8px;display:flex;gap:6px;align-items:center}
+.edZoomBox{position:absolute;right:8px;top:8px;display:flex;gap:6px;align-items:center}
 .edZoomBox .btn{padding:6px 10px;background:rgba(255,255,255,.92);color:#1F2A2E;border-color:transparent}
 #edZoom{font-size:11.5px;color:#fff;background:rgba(0,0,0,.45);border-radius:999px;padding:2px 8px;font-variant-numeric:tabular-nums}
-#aiState{position:absolute;left:8px;top:8px;font-size:11.5px;color:#fff;background:rgba(0,0,0,.5);border-radius:999px;padding:2px 10px}
+#aiState{position:absolute;left:8px;bottom:8px;font-size:11.5px;color:#fff;background:rgba(0,0,0,.5);border-radius:999px;padding:2px 10px}
 #aiState:empty{display:none}
 .edPanel{padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);max-height:46vh;overflow:auto}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -217,8 +227,9 @@ body.editing{overflow:hidden}
   </section>
 
   <section>
-    <h2>お気に入り</h2>
-    <p class="note">このブラウザにだけ保存されます。タップで写真に反映します。</p>
+    <h2 id="favTitle">みんなのお気に入り</h2>
+    <p class="note" id="favNote">読み込み中…</p>
+    <label class="who">追加するときの名前（任意）<input id="who" maxlength="20" placeholder="例：パパ" autocomplete="nickname"></label>
     <div class="favs" id="favs"></div>
   </section>
 
@@ -236,6 +247,7 @@ body.editing{overflow:hidden}
     <div class="edZoomBox"><span id="edZoom">100%</span><button class="btn" id="edOut" aria-label="縮小">－</button><button class="btn" id="edIn" aria-label="拡大">＋</button><button class="btn" id="edFit">全体</button></div>
   </div>
   <div class="edPanel">
+    <div class="edStep"><p id="edStepTxt"></p><button class="btn primary" id="edNext"></button></div>
     <div class="seg" role="group" aria-label="指定する場所">
       <button class="btn" id="lMain" aria-pressed="true"><span class="layerDot" style="background:rgb(46,134,222)"></span>本体（塗り壁）</button>
       <button class="btn" id="lSide" aria-pressed="false"><span class="layerDot" style="background:rgb(243,146,18)"></span>アクセント</button>
@@ -243,10 +255,10 @@ body.editing{overflow:hidden}
     <div class="seg seg4" role="group" aria-label="道具">
       <button class="btn" data-tool="wand">自動選択</button><button class="btn" data-tool="lasso">囲む</button><button class="btn" data-tool="brush">ブラシ</button><button class="btn" data-tool="erase">消しゴム</button><button class="btn" data-tool="pan">移動</button>
     </div>
-    <div class="edRow" id="edSizeRow"><span id="edSizeLab">選択の広さ</span><input type="range" id="edSize" min="4" max="40" value="14" aria-labelledby="edSizeLab"></div>
-    <div class="edBtns"><button class="btn" id="edUndo">元に戻す</button><button class="btn" id="edClear">この場所の選択を全部消す</button></div>
+    <div class="edRow" id="edSizeRow"><span id="edSizeLab">選択の広さ</span><input type="range" id="edSize" min="4" max="40" value="14" aria-labelledby="edSizeLab"><button class="btn" id="edSnap" aria-pressed="true" hidden>ふちに合わせる</button></div>
+    <div class="edBtns"><button class="btn" id="edAuto">壁を自動で探す</button><button class="btn" id="edUndo">元に戻す</button><button class="btn" id="edClear">この場所の選択を全部消す</button></div>
     <p id="edMsg" aria-live="polite"></p>
-    <p class="edHint">① 本体を選んで塗り壁をタップ（自動選択）→ ② アクセントに切り替え、サイディングを指でぐるっと囲む（囲む）→ ③ 窓やはみ出しは消しゴム、足りない所はブラシで直します。自動選択はもう一方の場所を上書きしません。2本指で拡大・移動できます。写真はこの端末の中だけで処理され、どこにも送信されません。</p>
+    <p class="edHint">コツ：選択の広さのつまみを動かすと、直前のタップ選択がその場で広がったり縮んだりします。消しゴムでタップすると、車や窓などをひとかたまりで外せます。ブラシは「ふちに合わせる」がオンだと壁の外にはみ出しにくくなります。2本指で拡大・移動できます。2本指で拡大・移動できます。写真はこの端末の中だけで処理され、どこにも送信されません。</p>
   </div>
 </div>
 <script>
@@ -286,7 +298,8 @@ let st={main:"8089",side:"8085",target:"main",filter:"all"};
 let favs=[];
 try{const s=JSON.parse(localStorage.getItem("wallsim.state")||"null");if(s&&BY[s.main]&&BY[s.side])Object.assign(st,{main:s.main,side:s.side});
 favs=JSON.parse(localStorage.getItem("wallsim.favs")||"[]").filter(f=>BY[f.main]&&BY[f.side]);}catch(e){}
-function persist(){try{localStorage.setItem("wallsim.state",JSON.stringify({main:st.main,side:st.side}));localStorage.setItem("wallsim.favs",JSON.stringify(favs));}catch(e){}}
+let favMode="local";// "server"=みんなで共有, "local"=この端末だけ
+function persist(){try{localStorage.setItem("wallsim.state",JSON.stringify({main:st.main,side:st.side}));if(favMode==="local")localStorage.setItem("wallsim.favs",JSON.stringify(favs));}catch(e){}}
 
 const $=id=>document.getElementById(id);
 function label(code){const c=BY[code];return `${c.code} ${c.name}`}
@@ -319,11 +332,32 @@ function renderPalette(){
   }
   $("palette").innerHTML=html;
 }
+const esc=t=>String(t||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function renderFavs(){
-  if(!favs.length){$("favs").innerHTML=`<div class="empty">気に入った組み合わせは「お気に入りに追加」で保存できます。</div>`;return}
-  $("favs").innerHTML=favs.map((f,i)=>{const a=BY[f.main],b=BY[f.side];
-    return `<div class="fav"><button class="btn" data-apply="${i}" style="display:flex;gap:10px;align-items:center;flex:1;min-width:0;border:none;padding:0;background:none;text-align:left"><span class="pair"><span style="background:${a.hex}"></span><span style="background:${b.hex}"></span></span><span class="txt"><b>本体</b> ${a.code} ${a.name}<br><b>差し色</b> ${b.code} ${b.name}</span></button><button class="x" data-del="${i}" aria-label="削除">×</button></div>`}).join("");
+  $("favTitle").textContent=favMode==="server"?"みんなのお気に入り":"お気に入り";
+  $("favNote").textContent=favMode==="server"?"このアプリを使う全員で共有されます。タップで写真に反映します。":"共有サーバーにつながらないため、このブラウザにだけ保存しています。タップで写真に反映します。";
+  $("who").parentElement.hidden=favMode!=="server";
+  const list=favs.filter(f=>BY[f.main]&&BY[f.side]);
+  if(!list.length){$("favs").innerHTML=`<div class="empty">気に入った組み合わせは「お気に入りに追加」で保存できます。</div>`;return}
+  $("favs").innerHTML=list.map(f=>{const i=favs.indexOf(f),a=BY[f.main],b=BY[f.side];
+    const by=favMode==="server"&&(f.who||f.created)?`<span class="by">${f.who?esc(f.who)+"さん・":""}${f.created?new Date(f.created).toLocaleDateString("ja-JP",{month:"numeric",day:"numeric"}):""}</span>`:"";
+    return `<div class="fav"><button class="btn" data-apply="${i}" style="display:flex;gap:10px;align-items:center;flex:1;min-width:0;border:none;padding:0;background:none;text-align:left"><span class="pair"><span style="background:${a.hex}"></span><span style="background:${b.hex}"></span></span><span class="txt"><b>本体</b> ${a.code} ${a.name}<br><b>差し色</b> ${b.code} ${b.name}${by}</span></button><button class="x" data-del="${i}" aria-label="削除">×</button></div>`}).join("");
 }
+/* みんなのお気に入り（Cloudflare D1）。サーバーがない環境ではこの端末だけに保存 */
+async function api(method,path,body){const r=await fetch(path,{method,headers:body?{"content-type":"application/json"}:{},body:body?JSON.stringify(body):undefined,cache:"no-store"});
+  const ct=r.headers.get("content-type")||"";if(!ct.includes("json"))throw new Error("no api");const d=await r.json();if(!d.favs)throw new Error(d.error||"api");return d.favs}
+async function syncFavs(){
+  try{const list=await api("GET","/api/favs");
+    if(favMode!=="server"){favMode="server";
+      let local=[];try{local=JSON.parse(localStorage.getItem("wallsim.favs")||"[]")}catch(e){}
+      let moved=false;try{moved=localStorage.getItem("wallsim.favsMoved")==="1"}catch(e){}
+      if(!moved&&local.length){let l2=list;for(const f of local.slice().reverse()){if(BY[f.main]&&BY[f.side]&&!l2.some(x=>x.main===f.main&&x.side===f.side)){try{l2=await api("POST","/api/favs",{main:f.main,side:f.side,who:whoName()})}catch(e){}}}
+        try{localStorage.setItem("wallsim.favsMoved","1")}catch(e){}favs=l2}else favs=list}
+    else favs=list;
+  }catch(e){if(favMode!=="server"){favMode="local"}}
+  renderFavs();
+}
+function whoName(){return ($("who").value||"").trim().slice(0,20)}
 function lch(h){const [L,a,b]=lab(h);return{L,C:Math.hypot(a,b),h:(Math.atan2(b,a)*180/Math.PI+360)%360}}
 function recommend(baseCode,role){
   const B=lch(BY[baseCode].hex);
@@ -569,7 +603,7 @@ fileIn.onchange=async()=>{const f=fileIn.files&&fileIn.files[0];fileIn.value="";
   catch(e){$("sceneMsg").textContent="この画像は読み込めませんでした。JPEGかPNGの写真を選んでください。"}};
 
 /* ---------- 範囲エディタ ---------- */
-const ed={S:null,layer:"main",tool:"wand",tol:14,brush:24,z:1,tx:0,ty:0,s0:1,undo:[],lab:null};
+const ed={S:null,layer:"main",tool:"wand",tol:14,brush:24,snap:true,last:null,z:1,tx:0,ty:0,s0:1,undo:[],lab:null};
 const edEl=$("editor"),vp=$("edVp"),wrap=$("edWrap"),cvP=$("edPhoto"),cvO=$("edOver");
 let ovImg=null,ovX=null;
 function openEditor(S){
@@ -580,7 +614,8 @@ function openEditor(S){
   edEl.hidden=false;document.body.classList.add("editing");
   $("edMsg").textContent="";updateLayerBtns();
   requestAnimationFrame(()=>{fitView();paintOverlay(0,0,S.W,S.H)});
-  setTimeout(()=>{ed.lab=buildLab(S.base,S.W,S.H)},50);
+  ed.last=null;$("edMsg").textContent=S.isNew?"壁を探しています…":"";
+  setTimeout(()=>{ed.lab=buildLab(S.base,S.W,S.H);if(S.isNew&&ed.S===S)autoFind(true)||($("edMsg").textContent="壁をタップして選んでください。")},50);
   aiPrepare(S);
 }
 function closeEditor(){edEl.hidden=true;document.body.classList.remove("editing");ed.S=null;ed.lab=null;ed.undo=[]}
@@ -596,11 +631,13 @@ function paintOverlay(x0,y0,x1,y1){const S=ed.S,W=S.W,D=ovImg.data;x0=Math.max(0
 function pushUndo(){ed.undo.push({m:ed.S.mMain.slice(),s:ed.S.mSide.slice()});if(ed.undo.length>12)ed.undo.shift()}
 function popUndo(){const u=ed.undo.pop();if(!u)return false;ed.S.mMain.set(u.m);ed.S.mSide.set(u.s);paintOverlay(0,0,ed.S.W,ed.S.H);return true}
 function layers(){return ed.layer==="main"?[ed.S.mMain,ed.S.mSide]:[ed.S.mSide,ed.S.mMain]}
-function dab(x,y,r,erase){const S=ed.S,W=S.W,H=S.H,[a,b]=layers();const r2=r*r;
+function dab(x,y,r,erase,ref){const S=ed.S,W=S.W,H=S.H,[a,b]=layers();const r2=r*r,lab=ed.lab,t2=16*16;
   for(let yy=Math.max(0,Math.floor(y-r));yy<=Math.min(H-1,Math.ceil(y+r));yy++)for(let xx=Math.max(0,Math.floor(x-r));xx<=Math.min(W-1,Math.ceil(x+r));xx++){
-    const dx=xx-x,dy=yy-y;if(dx*dx+dy*dy>r2)continue;const i=yy*W+xx;if(erase)a[i]=0;else{a[i]=255;b[i]=0}}}
-function strokeTo(p,q,erase){const r=ed.brush,d=Math.hypot(q.x-p.x,q.y-p.y),n=Math.max(1,Math.ceil(d/(r/3)));
-  for(let k=1;k<=n;k++){const t=k/n;dab(p.x+(q.x-p.x)*t,p.y+(q.y-p.y)*t,r,erase)}
+    const dx=xx-x,dy=yy-y;if(dx*dx+dy*dy>r2)continue;const i=yy*W+xx;if(erase){a[i]=0;continue}
+    if(ref){const dl=(lab.L[i]-ref[0]),da=lab.A[i]-ref[1],db=lab.B[i]-ref[2];if(dl*dl+da*da+db*db>t2)continue}
+    a[i]=255;b[i]=0}}
+function strokeTo(p,q,erase,ref){const r=ed.brush,d=Math.hypot(q.x-p.x,q.y-p.y),n=Math.max(1,Math.ceil(d/(r/3)));
+  for(let k=1;k<=n;k++){const t=k/n;dab(p.x+(q.x-p.x)*t,p.y+(q.y-p.y)*t,r,erase,ref)}
   paintOverlay(Math.min(p.x,q.x)-r-1,Math.min(p.y,q.y)-r-1,Math.max(p.x,q.x)+r+2,Math.max(p.y,q.y)+r+2)}
 
 function lassoFill(pts){const S=ed.S;
@@ -613,7 +650,7 @@ function lassoFill(pts){const S=ed.S;
     for(let k=1;k<pts.length;k++){const p=pts[k-1],q=pts[k],m=Math.max(1,Math.ceil(Math.hypot(q.x-p.x,q.y-p.y)/3));
       for(let t=0;t<m;t++){const x=Math.round(p.x+(q.x-p.x)*t/m),y=Math.round(p.y+(q.y-p.y)*t/m);if(x<0||y<0||x>=S.W||y>=S.H)continue;const i=y*S.W+x;Ls.push(lab.L[i]);As.push(lab.A[i]);Bs.push(lab.B[i])}}
     if(Ls.length>10){const l0=pct(Ls,.5),a0=pct(As,.5),b0=pct(Bs,.5),t=Math.max(14,ed.tol*1.4),t2=t*t;
-      keep=i=>{const dl=(lab.L[i]-l0)*0.8,da=lab.A[i]-a0,db=lab.B[i]-b0;return dl*dl+da*da+db*db<=t2}}}
+      keep=i=>{const dl=(lab.L[i]-l0)*1.2,da=lab.A[i]-a0,db=lab.B[i]-b0;return dl*dl+da*da+db*db<=t2}}}
   for(let i=0;i<S.W*S.H;i++)if(d[i*4+3]>127){if(keep&&!keep(i)){skip++;continue}a[i]=255;b[i]=0;n++}
   paintOverlay(0,0,S.W,S.H);
   $("edMsg").textContent=n<50?"囲む範囲が小さすぎました。指で大きく囲んでください。":`囲んだ範囲を${ed.layer==="main"?"本体":"アクセント"}にしました${skip>n*0.01?"（色が大きく違う窓・ドアなどは自動で除外）":""}。残ったはみ出しは消しゴムで外せます。`}
@@ -624,19 +661,21 @@ function buildLab(rgba,W,H){const N=W*H;const r=new Float32Array(N),g=new Float3
   const L=new Float32Array(N),A=new Float32Array(N),Bb=new Float32Array(N);const f=t=>t>0.008856?Math.cbrt(t):7.787*t+16/116;
   for(let i=0;i<N;i++){const lr=s2l(R[i]/255),lg=s2l(G[i]/255),lb=s2l(B[i]/255);
     const X=f((lr*0.4124+lg*0.3576+lb*0.1805)/0.95047),Y=f(lr*0.2126+lg*0.7152+lb*0.0722),Z=f((lr*0.0193+lg*0.1192+lb*0.9505)/1.08883);
-    L[i]=116*Y-16;A[i]=500*(X-Y);Bb[i]=200*(Y-Z)}
+    const Yl=lr*0.2126+lg*0.7152+lb*0.0722;L[i]=8*Math.log(Yl+0.004);A[i]=500*(X-Y);Bb[i]=200*(Y-Z)}
+  // L には明るさの「比」（対数）を入れる：日なたと日陰の差は小さく、ドアなど本当に違う素材の差は大きく出る
   const E=new Float32Array(N);for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;const gx=(L[i+1]-L[i-1])/2,gy=(L[i+W]-L[i-W])/2,ga=(A[i+1]-A[i-1])/2,gb=(Bb[i+W]-Bb[i-W])/2;E[i]=Math.sqrt(gx*gx+gy*gy+ga*ga+gb*gb)}
   return{L,A,B:Bb,E}}
 function seedColor(x,y){const S=ed.S,W=S.W,lab=ed.lab;let n=0,l=0,a=0,b=0;for(let yy=Math.max(0,y-2);yy<=Math.min(S.H-1,y+2);yy++)for(let xx=Math.max(0,x-2);xx<=Math.min(W-1,x+2);xx++){const i=yy*W+xx;l+=lab.L[i];a+=lab.A[i];b+=lab.B[i];n++}return[l/n,a/n,b/n]}
-function colorRegion(x,y,tol,allow){ // allow: 省略時は全体、指定時はその範囲内でつながった部分
+function colorRegion(x,y,tol,allow,smooth=true){ // allow: 省略時は全体、指定時はその範囲内でつながった部分
   const S=ed.S,W=S.W,H=S.H,N=W*H,lab=ed.lab;const [l0,a0,b0]=seedColor(x,y);const t2=tol*tol;
-  const eT=Math.max(1.2,tol*0.3);
-  const ok=i=>{if(lab.E[i]>eT)return false;const dl=(lab.L[i]-l0)*0.5,da=lab.A[i]-a0,db=lab.B[i]-b0;return dl*dl+da*da+db*db<=t2&&(!allow||allow[i])};
+  const eT=Math.max(0.8,tol*0.1);
+  const ok=i=>{if(lab.E[i]>eT)return false;const dl=lab.L[i]-l0,da=lab.A[i]-a0,db=lab.B[i]-b0;return dl*dl+da*da+db*db<=t2&&(!allow||allow[i])};
   const vis=new Uint8Array(N),stack=new Int32Array(N);let sp=0;const s0=y*W+x;vis[s0]=1;stack[sp++]=s0;
   while(sp){const i=stack[--sp];const xx=i%W;
     const nb=[xx>0?i-1:-1,xx<W-1?i+1:-1,i>=W?i-W:-1,i<N-W?i+W:-1];
     for(const j of nb){if(j<0||vis[j])continue;if(ok(j)){vis[j]=1;stack[sp++]=j}else vis[j]=2}}
   for(let i=0;i<N;i++)vis[i]=vis[i]===1?1:0;
+  if(!smooth)return vis;
   // 選択範囲の内側に残った細い線（目地・汚れ）を埋める
   const f=new Float32Array(N);for(let i=0;i<N;i++)f[i]=vis[i];const m=boxMean(f,W,H,2);
   for(let i=0;i<N;i++)if(!vis[i]&&m[i]>0.55&&(!allow||allow[i]))vis[i]=1;
@@ -672,15 +711,49 @@ function aiRegion(x,y){ // 0..1の信頼度マスクを写真サイズで返す
 function autoSelect(p){
   const S=ed.S;if(!ed.lab){$("edMsg").textContent="準備中です。もう一度タップしてください。";return}
   const x=Math.min(S.W-1,Math.max(0,Math.round(p.x))),y=Math.min(S.H-1,Math.max(0,Math.round(p.y)));
+  pushUndo();ed.last={x,y,layer:ed.layer,snap:ed.undo[ed.undo.length-1]};applyAuto();
+}
+function applyAuto(){ // 直前のタップ選択を、今の「選択の広さ」でやり直す
+  const S=ed.S,L=ed.last;if(!L)return;const {x,y}=L;
+  S.mMain.set(L.snap.m);S.mSide.set(L.snap.s);
   let region=null,how="色";
   if(AI.state==="ready"){try{const ai=aiRegion(x,y);
       if(ai&&ai[y*S.W+x]){region=colorRegion(x,y,ed.tol*1.8,ai);how="AI"} // AIの範囲内で、窓など色の違う所は除く
     }catch(e){console.warn(e)}}
   if(!region)region=colorRegion(x,y,ed.tol);
-  pushUndo();const [a,b]=layers();let n=0;for(let i=0;i<region.length;i++)if(region[i]&&b[i]<=128){a[i]=255;n++}
+  const [a,b]=L.layer==="main"?[S.mMain,S.mSide]:[S.mSide,S.mMain];let n=0;for(let i=0;i<region.length;i++)if(region[i]&&b[i]<=128){a[i]=255;n++}
   paintOverlay(0,0,S.W,S.H);
-  $("edMsg").textContent=`${how==="AI"?"AIで":"色の近さで"}${(n/S.W/S.H*100).toFixed(1)}%を選択しました。広すぎ・狭すぎは「選択の広さ」で調整して選び直せます。`;
+  $("edMsg").textContent=`${how==="AI"?"AIで":"色の近さで"}${(n/S.W/S.H*100).toFixed(1)}%を選択しました。広すぎ・狭すぎは下の「選択の広さ」を動かすとその場で変わります。`;
 }
+function eraseRegion(p){ // 消しゴムでタップ：その色のかたまりを今の場所から外す
+  const S=ed.S;if(!ed.lab)return;const x=Math.min(S.W-1,Math.max(0,Math.round(p.x))),y=Math.min(S.H-1,Math.max(0,Math.round(p.y)));
+  const a=layers()[0],u=ed.undo[ed.undo.length-1],prev=u?(ed.layer==="main"?u.m:u.s):a; // タップ時の小さな消し跡より前の状態で判定
+  const allow=new Uint8Array(S.W*S.H);let any=0;for(let i=0;i<allow.length;i++)if(prev[i]>128){allow[i]=1;any++}
+  if(!any)return;const reg=colorRegion(x,y,ed.tol,allow);let n=0;for(let i=0;i<reg.length;i++)if(reg[i]){a[i]=0;n++}
+  paintOverlay(0,0,S.W,S.H);if(n>50)$("edMsg").textContent=`タップした部分（${(n/S.W/S.H*100).toFixed(1)}%）を外しました。`}
+/* 壁を自動で探す：写真の中央付近で、空や植物ではない一番大きな「色のまとまり」と、同じ色の面をまとめて本体にする */
+function autoFind(silent){
+  const S=ed.S,W=S.W,H=S.H,N=W*H,lab=ed.lab;if(!lab)return false;
+  const covered=new Uint8Array(N),cands=[],eT=Math.max(0.8,ed.tol*0.1);
+  for(let gy=0;gy<7;gy++)for(let gx=0;gx<7;gx++){
+    const x=Math.round((W-1)*(0.15+0.7*gx/6)),y=Math.round((H-1)*(0.2+0.65*gy/6)),i=y*W+x;
+    if(covered[i]||lab.E[i]>eT||S.mMain[i]>128||S.mSide[i]>128)continue;
+    const reg=colorRegion(x,y,ed.tol,null,false);let n=0,sl=0,sa=0,sb=0,top=0;
+    for(let k=0;k<N;k++)if(reg[k]){n++;covered[k]=1;sl+=lab.L[k];sa+=lab.A[k];sb+=lab.B[k]}
+    for(let k=0;k<W*3;k++)if(reg[k])top++;
+    if(n<N*0.01)continue;
+    const L=sl/n,A=sa/n,B=sb/n,fa=n/N;let sc=fa;
+    if(Math.hypot(A,B)>18)sc*=0.15; if(top>W*0.3)sc*=0.15; if(L<8*Math.log(0.05))sc*=0.3; if(fa>0.7)sc*=0.3;
+    cands.push({reg,L,A,B,sc,fa,x,y});
+  }
+  cands.sort((p,q)=>q.sc-p.sc);const best=cands[0];
+  if(!best||best.sc<0.02){if(!silent)$("edMsg").textContent="壁を自動で見つけられませんでした。壁をタップして選んでください。";return false}
+  pushUndo();ed.last=null;let n=0;
+  for(const c of cands){const dl=c.L-best.L,da=c.A-best.A,db=c.B-best.B;if(c!==best&&(c.sc<c.fa*0.9||Math.sqrt(dl*dl+da*da+db*db)>12))continue;
+    const r=colorRegion(c.x,c.y,ed.tol);for(let i=0;i<N;i++)if(r[i]&&S.mSide[i]<=128&&S.mMain[i]<=128){S.mMain[i]=255;n++}}
+  paintOverlay(0,0,W,H);
+  $("edMsg").textContent=`壁の候補を自動で選びました（青＝本体、写真の${(n/N*100).toFixed(0)}%）。違っていたら「元に戻す」か、消しゴムでタップして外してください。`;
+  return true}
 
 /* 操作：1本指＝ツール、2本指＝拡大・移動、ホイール＝拡大 */
 const ptrs=new Map();let gest=null,pinch=null;
@@ -688,8 +761,11 @@ vp.addEventListener("pointerdown",e=>{if(!ed.S)return;vp.setPointerCapture(e.poi
   if(ptrs.size===2){if(gest&&(gest.type==="paint"||gest.type==="lasso")){popUndo()}gest=null;
     const [a,b]=[...ptrs.values()];const r=vp.getBoundingClientRect();pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,z:ed.z,mx:(a.x+b.x)/2-r.left,my:(a.y+b.y)/2-r.top,tx:ed.tx,ty:ed.ty};return}
   if(ptrs.size>2)return;
-  if(ed.tool==="lasso"){pushUndo();const p=toImg(e);gest={type:"lasso",pts:[p]};return}
-  if(ed.tool==="brush"||ed.tool==="erase"){pushUndo();const p=toImg(e);gest={type:"paint",last:p};strokeTo(p,p,ed.tool==="erase")}
+  if(ed.tool==="lasso"){pushUndo();ed.last=null;const p=toImg(e);gest={type:"lasso",pts:[p]};return}
+  if(ed.tool==="brush"||ed.tool==="erase"){pushUndo();ed.last=null;const p=toImg(e);
+    const sx=Math.min(ed.S.W-1,Math.max(0,Math.round(p.x))),sy=Math.min(ed.S.H-1,Math.max(0,Math.round(p.y)));
+    gest={type:"paint",last:p,sx:e.clientX,sy:e.clientY,moved:false,ref:(ed.tool==="brush"&&ed.snap&&ed.lab)?seedColor(sx,sy):null};
+    if(ed.tool==="erase")strokeTo(p,p,true,null);else strokeTo(p,p,false,gest.ref)}
   else gest={type:ed.tool==="pan"?"pan":"tap",sx:e.clientX,sy:e.clientY,tx:ed.tx,ty:ed.ty,moved:false};
 });
 vp.addEventListener("pointermove",e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -697,7 +773,7 @@ vp.addEventListener("pointermove",e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(
     const mx=(a.x+b.x)/2-r.left,my=(a.y+b.y)/2-r.top;const nz=Math.min(8,Math.max(1,pinch.z*d/pinch.d));
     const k=ed.s0;const ix=(pinch.mx-pinch.tx)/(k*pinch.z),iy=(pinch.my-pinch.ty)/(k*pinch.z);ed.z=nz;ed.tx=mx-ix*k*nz;ed.ty=my-iy*k*nz;applyView();return}
   if(!gest)return;
-  if(gest.type==="paint"){const p=toImg(e);strokeTo(gest.last,p,ed.tool==="erase");gest.last=p}
+  if(gest.type==="paint"){if(Math.hypot(e.clientX-gest.sx,e.clientY-gest.sy)>8)gest.moved=true;const p=toImg(e);strokeTo(gest.last,p,ed.tool==="erase",gest.ref);gest.last=p}
   else if(gest.type==="lasso"){const p=toImg(e);const q=gest.pts[gest.pts.length-1];gest.pts.push(p);
     ovX.save();ovX.strokeStyle=ed.layer==="main"?"rgb(46,134,222)":"rgb(243,146,18)";ovX.lineWidth=3/(ed.s0*ed.z);ovX.setLineDash([]);ovX.beginPath();ovX.moveTo(q.x,q.y);ovX.lineTo(p.x,p.y);ovX.stroke();ovX.restore()}
   else{const dx=e.clientX-gest.sx,dy=e.clientY-gest.sy;if(Math.hypot(dx,dy)>8)gest.moved=true;if(gest.moved||gest.type==="pan"){ed.tx=gest.tx+dx;ed.ty=gest.ty+dy;applyView()}}
@@ -706,18 +782,25 @@ function ptrEnd(e){if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
   if(pinch){if(ptrs.size<2)pinch=null;gest=null;return}
   if(gest&&gest.type==="lasso"){if(e.type==="pointerup")lassoFill(gest.pts);else{ed.undo.pop();paintOverlay(0,0,ed.S.W,ed.S.H)}gest=null;return}
   if(gest&&gest.type==="tap"&&!gest.moved&&e.type==="pointerup")autoSelect(toImg(e));
+  if(gest&&gest.type==="paint"&&!gest.moved&&ed.tool==="erase"&&e.type==="pointerup")eraseRegion(toImg(e));
   gest=null}
 ["pointerup","pointercancel"].forEach(t=>vp.addEventListener(t,ptrEnd));
 vp.addEventListener("wheel",e=>{if(!ed.S)return;e.preventDefault();const r=vp.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,ed.z*(e.deltaY<0?1.2:1/1.2))},{passive:false});
 function setTool(t){ed.tool=t;document.querySelectorAll("[data-tool]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.tool===t));
   const sl=$("edSize");if(t==="lasso"){}else if(t==="wand"){$("edSizeLab").textContent="選択の広さ";sl.min=4;sl.max=40;sl.value=ed.tol}else{$("edSizeLab").textContent="ブラシの太さ";sl.min=4;sl.max=120;sl.value=ed.brush}
-  $("edSizeRow").hidden=t==="pan"||t==="lasso";vp.dataset.tool=t}
-function updateLayerBtns(){$("lMain").setAttribute("aria-pressed",ed.layer==="main");$("lSide").setAttribute("aria-pressed",ed.layer==="side")}
+  $("edSizeRow").hidden=t==="pan"||t==="lasso";$("edSnap").hidden=t!=="brush";vp.dataset.tool=t}
+function updateLayerBtns(){$("lMain").setAttribute("aria-pressed",ed.layer==="main");$("lSide").setAttribute("aria-pressed",ed.layer==="side");
+  if(ed.layer==="main"){$("edStepTxt").innerHTML="<b>ステップ1／2　本体（塗り壁）</b>壁をタップすると、色の近い範囲がまとめて青く選ばれます";$("edNext").textContent="次へ"}
+  else{$("edStepTxt").innerHTML="<b>ステップ2／2　アクセント（サイディング）</b>指でぐるっと囲むとオレンジになります。なければそのまま完了";$("edNext").textContent="完了して塗る"}}
 document.querySelectorAll("[data-tool]").forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
-$("edSize").oninput=e=>{const v=+e.target.value;if(ed.tool==="wand")ed.tol=v;else ed.brush=v};
-$("lMain").onclick=()=>{ed.layer="main";updateLayerBtns()};$("lSide").onclick=()=>{ed.layer="side";updateLayerBtns()};
-$("edUndo").onclick=()=>{if(!popUndo())$("edMsg").textContent="これ以上は戻せません。"};
-$("edClear").onclick=()=>{pushUndo();layers()[0].fill(0);paintOverlay(0,0,ed.S.W,ed.S.H)};
+let tolT=null;
+$("edSize").oninput=e=>{const v=+e.target.value;if(ed.tool==="wand"||ed.tool==="erase"&&false){ed.tol=v;if(ed.last){clearTimeout(tolT);tolT=setTimeout(applyAuto,120)}}else ed.brush=v};
+$("edSnap").onclick=()=>{ed.snap=!ed.snap;$("edSnap").setAttribute("aria-pressed",ed.snap)};
+$("edAuto").onclick=()=>{if(!ed.lab){$("edMsg").textContent="準備中です。少し待ってからもう一度押してください。";return}ed.layer="main";updateLayerBtns();autoFind(false)};
+$("edNext").onclick=()=>{if(ed.layer==="main"){ed.layer="side";setTool("lasso");updateLayerBtns()}else $("edDone").click()};
+$("lMain").onclick=()=>{ed.layer="main";ed.last=null;updateLayerBtns()};$("lSide").onclick=()=>{ed.layer="side";ed.last=null;updateLayerBtns()};
+$("edUndo").onclick=()=>{ed.last=null;if(!popUndo())$("edMsg").textContent="これ以上は戻せません。"};
+$("edClear").onclick=()=>{pushUndo();ed.last=null;layers()[0].fill(0);paintOverlay(0,0,ed.S.W,ed.S.H)};
 $("edIn").onclick=()=>{const r=vp.getBoundingClientRect();zoomAt(r.width/2,r.height/2,ed.z*1.5)};
 $("edOut").onclick=()=>{const r=vp.getBoundingClientRect();zoomAt(r.width/2,r.height/2,ed.z/1.5)};
 $("edFit").onclick=fitView;
@@ -751,9 +834,17 @@ $("palette").onclick=e=>{const b=e.target.closest(".sw");if(!b)return;st[st.targ
 $("recs").onclick=e=>{const b=e.target.closest(".rec");if(!b)return;st[b.dataset.role]=b.dataset.rec;refreshUI();draw()};
 $("presets").onclick=e=>{const b=e.target.closest(".preset");if(!b)return;const p=PRESETS[+b.dataset.i];st.main=p[1];st.side=p[2];refreshUI();draw()};
 for(const [id,f] of [["fAll","all"],["fDirt","dirt"],["fLight","light"]]){$(id).onclick=()=>{st.filter=f;["fAll","fDirt","fLight"].forEach(x=>$(x).setAttribute("aria-pressed",x===id));renderPalette()}}
-$("save").onclick=()=>{if(!favs.some(f=>f.main===st.main&&f.side===st.side)){favs.unshift({main:st.main,side:st.side});persist();renderFavs();}
-  $("save").textContent="追加しました";setTimeout(()=>$("save").textContent="お気に入りに追加",1400)};
-$("favs").onclick=e=>{const d=e.target.closest("[data-del]");if(d){favs.splice(+d.dataset.del,1);persist();renderFavs();return}
+$("save").onclick=async()=>{const had=favs.some(f=>f.main===st.main&&f.side===st.side);let msg=had?"登録済みです":"追加しました";
+  if(!had){if(favMode==="server"){try{favs=await api("POST","/api/favs",{main:st.main,side:st.side,who:whoName()})}catch(e){msg="追加できませんでした"}}
+    else favs.unshift({main:st.main,side:st.side});persist();renderFavs();}
+  $("save").textContent=msg;setTimeout(()=>$("save").textContent="お気に入りに追加",1400)};
+$("who").value=(()=>{try{return localStorage.getItem("wallsim.who")||""}catch(e){return""}})();
+$("who").oninput=()=>{try{localStorage.setItem("wallsim.who",whoName())}catch(e){}};
+$("favs").onclick=async e=>{const d=e.target.closest("[data-del]");
+  if(d){const f=favs[+d.dataset.del];if(!f)return;
+    if(favMode==="server"&&!d.classList.contains("arm")){d.classList.add("arm");d.textContent="削除";setTimeout(()=>{if(d.isConnected){d.classList.remove("arm");d.textContent="×"}},3000);return}
+    if(favMode==="server"&&f.id){try{favs=await api("DELETE","/api/favs/"+f.id)}catch(e){}}else favs.splice(+d.dataset.del,1);
+    persist();renderFavs();return}
   const a=e.target.closest("[data-apply]");if(a){const f=favs[+a.dataset.apply];st.main=f.main;st.side=f.side;refreshUI();draw();window.scrollTo({top:0,behavior:"smooth"})}};
 const hold=$("hold");
 function showBefore(on){if(!ready||!cur||!cur.before)return;photo.classList.toggle("before",on);$("view").src=on?cur.before:lastURL}
@@ -787,7 +878,9 @@ async function init(){
   if(!scenes.find(s=>s.id===want))want=scenes[0]?scenes[0].id:null;
   if(want)await selectScene(want);else renderScenes();
 }
-init();
+init();syncFavs();
+setInterval(()=>{if(document.visibilityState==="visible"&&favMode==="server")syncFavs()},30000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")syncFavs()});
 window.__wallsim={analyze,scenes:()=>scenes,openEditor,autoSelect:p=>autoSelect(p),ed,AI};
 
 if("serviceWorker" in navigator&&location.protocol==="https:"&&!/claude|claudeusercontent/.test(location.hostname)){try{navigator.serviceWorker.register("sw.js").catch(()=>{})}catch(e){}}

@@ -1,4 +1,4 @@
-const CACHE="wallsim-v4",AI_CACHE="wallsim-ai-v1";
+const CACHE="wallsim-v5",AI_CACHE="wallsim-ai-v1";
 const FILES=["./","index.html","base.jpg","illum.png","aux.png","manifest.webmanifest","icon-192.png","icon-512.png","icon-180.png"];
 const AI_HOSTS=["cdn.jsdelivr.net","storage.googleapis.com"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
@@ -11,7 +11,7 @@ self.addEventListener("fetch",e=>{
     e.respondWith(caches.open(AI_CACHE).then(c=>c.match(e.request).then(r=>r||fetch(e.request).then(res=>{if(res.ok)c.put(e.request,res.clone());return res}))));
     return;
   }
-  if(url.origin!==location.origin)return;
+  if(url.origin!==location.origin||url.pathname.startsWith("/api/"))return;
   // ページ本体は最新を優先（オフライン時は保存版）、画像などは保存版を優先
   const isPage=e.request.mode==="navigate"||url.pathname.endsWith("/")||url.pathname.endsWith("index.html");
   if(isPage){

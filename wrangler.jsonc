@@ -1,0 +1,9 @@
+{
+  "name": "wall-color-simulator",
+  "main": "worker.js",
+  "compatibility_date": "2025-09-01",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "wall-color-favs", "database_id": "ea264562-c769-4d33-a386-976a7e0cfb68" }
+  ]
+}
