@@ -562,7 +562,7 @@ function analyze(rgba,W,H,mMain,mSide){
 /* ---- 描画 ---- */
 /* ---- 見え方の条件：光（写真全体の色調）と経年の汚れ ---- */
 const LIGHTS={none:"写真のまま",sun:"晴れ",cloud:"曇り",eve:"夕方"};
-const AGES={0:"新しい塗りたて",3:"3年後",7:"7年後"};
+const AGES={0:"新しい塗りたて",3:"3年後",7:"7年後",10:"10年後"};
 const view={light:"none",age:0};
 try{const v=JSON.parse(localStorage.getItem("wallsim.view")||"null");if(v&&LIGHTS[v.light]&&AGES[v.age]!==undefined)Object.assign(view,v)}catch(e){}
 const gradeCache={};
@@ -586,7 +586,7 @@ function dirtMap(S){ // 塗る面の各点の汚れやすさ 0..1（地面に近
     let u=1e9;for(let y=0;y<H;y++){const i=y*W+x;if(M[i]){u=u>1e8?0:u+1;const s=Math.pow((cn[x]-cmin)/(cmax-cmin+1e-6),3);drip[i]=Math.exp(-u/dH)*s}else u=1e9}}
   const grain=new Float32Array(N);for(let i=0;i<N;i++)grain[i]=hash2(i%W>>2,(i/W|0)>>2);const gs=gauss(grain,W,H,Math.max(1.5,W/400));
   const out=new Float32Array(n);
-  for(let k=0;k<n;k++){const i=S.idx[k];out[k]=Math.min(1,(0.10+0.60*splash[i]+0.55*drip[i])*(0.65+0.7*gs[i]))}
+  for(let k=0;k<n;k++){const i=S.idx[k];out[k]=Math.min(1,(0.16+0.75*splash[i]+0.85*drip[i])*(0.55+0.9*gs[i]))}
   S.dirt=out;S._dirtFor=S.idx;return out}
 const DUST_LIN=hexRgb("#2E2B28").map(s2l); // 汚れは黒ずみ（排気ガス・カビ・雨だれの黒い筋）
 
@@ -600,7 +600,7 @@ function draw(){
     if(outD._grade!==view.light){for(let p=0;p<D.length;p+=4){D[p]=G[0][base[p]];D[p+1]=G[1][base[p+1]];D[p+2]=G[2][base[p+2]];D[p+3]=255}outD._grade=view.light}
     const g=S.gain||1;
     const m=hexRgb(BY[st.main].hex).map(x=>s2l(x)*g),s=hexRgb(BY[st.side].hex).map(x=>s2l(x)*g),dust=DUST_LIN.map(x=>x*g);
-    const age=view.age,dm=age?dirtMap(S):null,amt=age===3?0.22:0.42,amtS=age===3?0.13:0.25; // サイディングは汚れにくいので弱め
+    const age=view.age,dm=age?dirtMap(S):null,AMT={3:[0.40,0.24],7:[0.72,0.45],10:[0.95,0.60]}[age]||[0,0],amt=AMT[0],amtS=AMT[1]; // サイディングは汚れにくいので弱め
     const idx=S.idx,il=S.il,det=S.det,am=S.am,as=S.as,n=idx.length;
     for(let k=0;k<n;k++){const p=idx[k]*4,a=am[k],b=as[k],f=1+det[k];const dk=dm?dm[k]:0,wa=dk*amt,wb=dk*amtS;
       for(let ch=0;ch<3;ch++){const l=il[k*3+ch]*f;let v=base[p+ch];
