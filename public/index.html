@@ -585,7 +585,7 @@ function dirtMap(S){ // 塗る面の各点の汚れやすさ 0..1（地面に近
   const out=new Float32Array(n);
   for(let k=0;k<n;k++){const i=S.idx[k];out[k]=Math.min(1,(0.10+0.60*splash[i]+0.55*drip[i])*(0.65+0.7*gs[i]))}
   S.dirt=out;S._dirtFor=S.idx;return out}
-const DUST_LIN=hexRgb("#B3A58E").map(s2l);
+const DUST_LIN=hexRgb("#2E2B28").map(s2l); // 汚れは黒ずみ（排気ガス・カビ・雨だれの黒い筋）
 
 /* ---- 描画 ---- */
 let lastURL=null,pending=false,outC=null,outX=null,outD=null;
@@ -597,7 +597,7 @@ function draw(){
     if(outD._grade!==view.light){for(let p=0;p<D.length;p+=4){D[p]=G[0][base[p]];D[p+1]=G[1][base[p+1]];D[p+2]=G[2][base[p+2]];D[p+3]=255}outD._grade=view.light}
     const g=S.gain||1;
     const m=hexRgb(BY[st.main].hex).map(x=>s2l(x)*g),s=hexRgb(BY[st.side].hex).map(x=>s2l(x)*g),dust=DUST_LIN.map(x=>x*g);
-    const age=view.age,dm=age?dirtMap(S):null,amt=age===3?0.35:0.65,amtS=age===3?0.20:0.38; // サイディングは汚れにくいので弱め
+    const age=view.age,dm=age?dirtMap(S):null,amt=age===3?0.22:0.42,amtS=age===3?0.13:0.25; // サイディングは汚れにくいので弱め
     const idx=S.idx,il=S.il,det=S.det,am=S.am,as=S.as,n=idx.length;
     for(let k=0;k<n;k++){const p=idx[k]*4,a=am[k],b=as[k],f=1+det[k];const dk=dm?dm[k]:0,wa=dk*amt,wb=dk*amtS;
       for(let ch=0;ch<3;ch++){const l=il[k*3+ch]*f;let v=base[p+ch];
@@ -926,7 +926,7 @@ $("edDone").onclick=async()=>{
 function renderView(){
   $("vLight").innerHTML=Object.entries(LIGHTS).map(([k,t])=>`<button class="btn" data-light="${k}" aria-pressed="${view.light===k}">${t}</button>`).join(" ");
   $("vAge").innerHTML=Object.entries(AGES).map(([k,t])=>`<button class="btn" data-age="${k}" aria-pressed="${String(view.age)===k}">${t}</button>`).join(" ");
-  $("viewNote").textContent=view.age?`${AGES[view.age]}の土埃の付き方の目安（地面近くの泥はねと、窓や出っ張りの下の雨だれ）。本体の塗り壁は汚れやすく、サイディングは控えめに表示しています。`:"";
+  $("viewNote").textContent=view.age?`${AGES[view.age]}の黒ずみの付き方の目安（窓や出っ張りの下の黒い雨だれ筋と、地面近くの汚れ、全体のくすみ）。本体の塗り壁は汚れやすく、サイディングは控えめに表示しています。`:"";
   try{localStorage.setItem("wallsim.view",JSON.stringify(view))}catch(e){}}
 $("vLight").onclick=e=>{const b=e.target.closest("[data-light]");if(!b)return;view.light=b.dataset.light;renderView();draw()};
 $("vAge").onclick=e=>{const b=e.target.closest("[data-age]");if(!b)return;view.age=+b.dataset.age;renderView();draw()};
