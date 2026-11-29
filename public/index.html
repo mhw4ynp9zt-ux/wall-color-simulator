@@ -522,6 +522,27 @@ function cleanLight(lum,mb,W,H,kw,sig,lo,hi){
   for(let i=0;i<out.length;i++)out[i]=Math.min(hi*p90,Math.max(lo*p90,num[i]/(den[i]+1e-6)));
   return {Ls:out,p90}
 }
+/* 塗る面の「光」と「質感」を写真から分ける。色だけを変えるため、面ごとの明暗（奥行き）と表面の凹凸は写真のまま残し、
+   塗り替えで消える細い黒ずみの筋だけを取り除く。
+   1) 範囲外（窓など）は周りの壁の明るさで埋める 2) 横方向クロージングで細い黒い縦筋を埋める
+   3) エッジを保つガイド付きフィルタで面ごとの明暗を残したまま凹凸だけをならす → 光
+   4) 写真 ÷ 少しぼかした写真 → 細かな質感（凹凸・模様） */
+function shadeField(lum,mb,W,H,sc,kClose,detSig,detMax,floorK=0){
+  const N=W*H,m=new Float32Array(N),Lm=new Float32Array(N);let any=0,sum=0;
+  for(let i=0;i<N;i++){if(mb[i]){m[i]=1;Lm[i]=lum[i];any++;sum+=lum[i]}}
+  const med=any?sum/any:0.1,s=Math.max(3,20*sc),num=gauss(Lm,W,H,s),den=gauss(m,W,H,s);
+  const L=new Float32Array(N);for(let i=0;i<N;i++)L[i]=mb[i]?lum[i]:(den[i]>1e-3?num[i]/den[i]:med);
+  const C=kClose>=3?morphH(morphH(L,W,H,kClose,true),W,H,kClose,false):L;
+  const G=new Float32Array(N);for(let i=0;i<N;i++)G[i]=Math.log(C[i]+1e-4);
+  const r=Math.max(3,Math.round(14*sc));let S=guided(G,C,W,H,r,0.012);S=guided(G,S,W,H,Math.max(2,r>>1),0.006);
+  const vals=[];for(let i=0;i<N;i++)if(mb[i])vals.push(C[i]);const p90=pct(vals,0.9)||med;
+  if(floorK>0){ // 広い黒ずみ：周りの壁の明るさの floorK 倍より暗くはしない（面ごとの陰影は残る程度に）
+    const kb=odd(301*sc),B=morphH(morphH(L,W,H,kb,true),W,H,kb,false),E=gauss(B,W,H,Math.max(4,40*sc));
+    for(let i=0;i<N;i++)S[i]=Math.max(S[i],floorK*E[i])}
+  for(let i=0;i<N;i++)S[i]=Math.min(1.6*p90,Math.max(0.12*p90,S[i]));
+  const bl=gauss(L,W,H,Math.max(0.8,detSig)),det=new Float32Array(N);
+  for(let i=0;i<N;i++)det[i]=Math.min(detMax,Math.max(-detMax,L[i]/(bl[i]+1e-5)-1));
+  return {S,det,med:pct(vals,0.5)||med}}
 function whiteBal(Rl,Gl,Bl,lum,mb){
   const v=[];for(let i=0;i<mb.length;i++)if(mb[i])v.push(lum[i]);const t=pct(v,0.6);
   const r=[],g=[],b=[];for(let i=0;i<mb.length;i++)if(mb[i]&&lum[i]>t){r.push(Rl[i]);g.push(Gl[i]);b.push(Bl[i])}
@@ -539,36 +560,19 @@ function analyze(rgba,W,H,mMain,mSide,mRoof){
   const hasM=nM>200,hasS=nS>200,R0=0.80;
   let LsM=null,wbM=null,medM=0,LsS=null,wbS=null,medS=1,fine=null,coarse=null;
   if(hasM){
-    const {Ls:Lc}=cleanLight(lum,mbM,W,H,odd(151*sc),28*sc,0.55,1.10);
-    const P=polyfit(mbM,Lc,W,H);const lb=gauss(lum,W,H,3*sc);
-    const Pm=new Float32Array(N);for(let i=0;i<N;i++)Pm[i]=P(i%W,(i/W)|0);
-    let rows=new Float32Array(H);const rc=Math.max(10,40*sc);
-    for(let y=0;y<H;y++){const v=[];for(let x=0;x<W;x++){const i=y*W+x;if(mbM[i])v.push(lb[i]-Pm[i])}rows[y]=v.length>rc?pct(v,0.5):0}
-    rows=gauss1d(rows,Math.max(2,6*sc));
-    let cols=new Float32Array(W);const cc=Math.max(15,60*sc);
-    for(let x=0;x<W;x++){const v=[];for(let y=0;y<H;y++){const i=y*W+x;if(mbM[i])v.push(lb[i]-Pm[i]-rows[y])}cols[x]=v.length>cc?pct(v,0.8):0}
-    cols=gauss1d(cols,70*sc);for(let x=0;x<W;x++)cols[x]=Math.min(cols[x],0);
-    const v=[];for(let i=0;i<N;i++)if(mbM[i])v.push(lum[i]);const p90=pct(v,0.9);
-    LsM=new Float32Array(N);const lv=[];
-    for(let i=0;i<N;i++){const y=(i/W)|0,x=i%W;LsM[i]=Math.min(1.12*p90,Math.max(0.5*p90,Pm[i]+rows[y]+cols[x]));if(mbM[i])lv.push(LsM[i])}
-    medM=pct(lv,0.5);wbM=whiteBal(Rl,Gl,Bl,lum,mbM);
-    const bl=gauss(lum,W,H,Math.max(1,2*sc));fine=new Float32Array(N);for(let i=0;i<N;i++)fine[i]=lum[i]/(bl[i]+1e-4)-1;
-    const st=gauss(fine,W,H,Math.max(0.8,1.2*sc),45*sc);for(let i=0;i<N;i++)fine[i]=Math.min(0.07,Math.max(-0.06,fine[i]-st[i]))*0.6;
+    const f=shadeField(lum,mbM,W,H,sc,odd(111*sc),Math.max(0.8,1.6*sc),0.30,0.78);
+    LsM=f.S;medM=f.med;fine=f.det;wbM=whiteBal(Rl,Gl,Bl,lum,mbM);
   }
   if(hasS){
-    const {Ls}=cleanLight(lum,mbS,W,H,odd(41*sc),18*sc,0.55,1.10);LsS=Ls;
-    const lv=[];for(let i=0;i<N;i++)if(mbS[i])lv.push(Ls[i]);medS=pct(lv,0.5)||1;
-    wbS=hasM?wbM:whiteBal(Rl,Gl,Bl,lum,mbS);
-    const bl=gauss(lum,W,H,10*sc);coarse=new Float32Array(N);for(let i=0;i<N;i++)coarse[i]=Math.min(0.35,Math.max(-0.35,lum[i]/(bl[i]+1e-4)-1))*0.9;
+    const f=shadeField(lum,mbS,W,H,sc,odd(41*sc),Math.max(1,3.5*sc),0.40);
+    LsS=f.S;medS=f.med;coarse=f.det;wbS=hasM?wbM:whiteBal(Rl,Gl,Bl,lum,mbS);
   }
   // 屋根：明るさのムラ（日なた・日陰）と瓦・スレートの凹凸を写真から取り、光の強さは壁から推定する（屋根は空を向くので壁より少し明るめ）
   let LsR=null,medR=1,wbR=null,rdet=null,illR=0.55;
   if(hasR){
-    const {Ls}=cleanLight(lum,mbR,W,H,odd(41*sc),18*sc,0.55,1.10);LsR=Ls;
-    const lv=[];for(let i=0;i<N;i++)if(mbR[i])lv.push(Ls[i]);medR=pct(lv,0.5)||1;
-    wbR=hasM?wbM:whiteBal(Rl,Gl,Bl,lum,mbR);
-    illR=Math.max(hasM?medM/R0*1.15:hasS?medS/R0*1.15:0,Math.min(1.2,medR/0.15)); // 今の屋根は濃い色（反射率およそ15%）と仮定して光の強さを出す
-    const bl=gauss(lum,W,H,6*sc);rdet=new Float32Array(N);for(let i=0;i<N;i++)rdet[i]=Math.min(0.4,Math.max(-0.4,lum[i]/(bl[i]+1e-4)-1))*0.8;
+    const f=shadeField(lum,mbR,W,H,sc,odd(21*sc),Math.max(1,3*sc),0.45);
+    LsR=f.S;medR=f.med;rdet=f.det;wbR=hasM?wbM:whiteBal(Rl,Gl,Bl,lum,mbR);
+    illR=1/0.15; // 今の屋根は濃い色（反射率およそ15%）と仮定
   }
   // 境目を写真の輪郭に沿わせる（ガイド付きフィルタ：He et al. の手法をJSで実装）
   const lumS=new Float32Array(N);for(let i=0;i<N;i++)lumS[i]=(0.2126*rgba[i*4]+0.7152*rgba[i*4+1]+0.0722*rgba[i*4+2])/255;
@@ -581,9 +585,9 @@ function analyze(rgba,W,H,mMain,mSide,mRoof){
   const n=list.length,idx=new Uint32Array(list),il=new Float32Array(n*3),det=new Float32Array(n),am=new Float32Array(n),as=new Float32Array(n),ar=new Float32Array(n);
   const sideLev=medS;
   for(let k=0;k<n;k++){const i=idx[k];const a=aM?aM[i]:0,b=aS?aS[i]:0,c=aR?aR[i]:0;am[k]=a;as[k]=b;ar[k]=c;
-    if(hasR&&(mbR[i]||(c>a&&c>b))){const L=illR*Math.min(1.25,Math.max(0.6,LsR[i]/medR));for(let q=0;q<3;q++)il[k*3+q]=L*wbR[q];det[k]=rdet[i];continue}
+    if(hasR&&(mbR[i]||(c>a&&c>b))){const L=LsR[i]*illR;for(let q=0;q<3;q++)il[k*3+q]=L*wbR[q];det[k]=rdet[i];continue}
     const useS=hasS&&(mbS[i]||b>a||!hasM);
-    if(useS){const L=sideLev*Math.min(1.2,Math.max(0.7,LsS[i]/medS));for(let c=0;c<3;c++)il[k*3+c]=L*wbS[c]/R0;det[k]=coarse[i]}
+    if(useS){const L=LsS[i];for(let c=0;c<3;c++)il[k*3+c]=L*wbS[c]/R0;det[k]=coarse[i]}
     else{const L=LsM[i];for(let c=0;c<3;c++)il[k*3+c]=L*wbM[c]/R0;det[k]=fine[i]}}
   return {idx,il,det,am,as,ar,hasRoof:hasR};
 }
