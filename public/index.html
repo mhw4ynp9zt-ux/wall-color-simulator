@@ -527,7 +527,7 @@ function cleanLight(lum,mb,W,H,kw,sig,lo,hi){
    1) 範囲外（窓など）は周りの壁の明るさで埋める 2) 横方向クロージングで細い黒い縦筋を埋める
    3) エッジを保つガイド付きフィルタで面ごとの明暗を残したまま凹凸だけをならす → 光
    4) 写真 ÷ 少しぼかした写真 → 細かな質感（凹凸・模様） */
-function shadeField(lum,mb,W,H,sc,kClose,detSig,detMax,floorK=0){
+function shadeField(lum,mb,W,H,sc,kClose,detSig,detMax,floorK=0,detNeg=detMax){
   const N=W*H,m=new Float32Array(N),Lm=new Float32Array(N);let any=0,sum=0;
   for(let i=0;i<N;i++){if(mb[i]){m[i]=1;Lm[i]=lum[i];any++;sum+=lum[i]}}
   const med=any?sum/any:0.1,s=Math.max(3,20*sc),num=gauss(Lm,W,H,s),den=gauss(m,W,H,s);
@@ -536,12 +536,12 @@ function shadeField(lum,mb,W,H,sc,kClose,detSig,detMax,floorK=0){
   const G=new Float32Array(N);for(let i=0;i<N;i++)G[i]=Math.log(C[i]+1e-4);
   const r=Math.max(3,Math.round(14*sc));let S=guided(G,C,W,H,r,0.012);S=guided(G,S,W,H,Math.max(2,r>>1),0.006);
   const vals=[];for(let i=0;i<N;i++)if(mb[i])vals.push(C[i]);const p90=pct(vals,0.9)||med;
-  if(floorK>0){ // 広い黒ずみ：周りの壁の明るさの floorK 倍より暗くはしない（面ごとの陰影は残る程度に）
+  if(floorK>0){ // 今付いている黒ずみは塗り替えで消える：周りの壁の明るさの floorK 倍より暗くしない（面ごとの陰影は残す）
     const kb=odd(301*sc),B=morphH(morphH(L,W,H,kb,true),W,H,kb,false),E=gauss(B,W,H,Math.max(4,40*sc));
     for(let i=0;i<N;i++)S[i]=Math.max(S[i],floorK*E[i])}
   for(let i=0;i<N;i++)S[i]=Math.min(1.6*p90,Math.max(0.12*p90,S[i]));
   const bl=gauss(L,W,H,Math.max(0.8,detSig)),det=new Float32Array(N);
-  for(let i=0;i<N;i++)det[i]=Math.min(detMax,Math.max(-detMax,L[i]/(bl[i]+1e-5)-1));
+  for(let i=0;i<N;i++)det[i]=Math.min(detMax,Math.max(-detNeg,L[i]/(bl[i]+1e-5)-1));
   return {S,det,med:pct(vals,0.5)||med}}
 function whiteBal(Rl,Gl,Bl,lum,mb){
   const v=[];for(let i=0;i<mb.length;i++)if(mb[i])v.push(lum[i]);const t=pct(v,0.6);
@@ -560,11 +560,11 @@ function analyze(rgba,W,H,mMain,mSide,mRoof){
   const hasM=nM>200,hasS=nS>200,R0=0.80;
   let LsM=null,wbM=null,medM=0,LsS=null,wbS=null,medS=1,fine=null,coarse=null;
   if(hasM){
-    const f=shadeField(lum,mbM,W,H,sc,odd(111*sc),Math.max(0.8,1.6*sc),0.30,0.78);
+    const f=shadeField(lum,mbM,W,H,sc,odd(111*sc),Math.max(0.8,1.6*sc),0.30,0.95,0.07);
     LsM=f.S;medM=f.med;fine=f.det;wbM=whiteBal(Rl,Gl,Bl,lum,mbM);
   }
   if(hasS){
-    const f=shadeField(lum,mbS,W,H,sc,odd(41*sc),Math.max(1,3.5*sc),0.40);
+    const f=shadeField(lum,mbS,W,H,sc,odd(41*sc),Math.max(1,3.5*sc),0.40,0.88,0.25);
     LsS=f.S;medS=f.med;coarse=f.det;wbS=hasM?wbM:whiteBal(Rl,Gl,Bl,lum,mbS);
   }
   // 屋根：明るさのムラ（日なた・日陰）と瓦・スレートの凹凸を写真から取り、光の強さは壁から推定する（屋根は空を向くので壁より少し明るめ）
@@ -610,16 +610,18 @@ function hash2(x,y){let h=(x*374761393+y*668265263)|0;h=(h^(h>>>13))*1274126177|
 function dirtMap(S){ // 塗る面の各点の汚れやすさ 0..1（地面に近い所の泥はね＋窓・出っ張りの下の雨だれ筋＋全体のくすみ）
   if(S._dirtFor===S.idx)return S.dirt;
   const W=S.W,H=S.H,N=W*H,n=S.idx.length,M=new Uint8Array(N);for(let k=0;k<n;k++)if(S.am[k]>0.5||S.as[k]>0.5||(S.ar&&S.ar[k]>0.5))M[S.idx[k]]=1;
-  const splash=new Float32Array(N),drip=new Float32Array(N),sH=H*0.035,dH=H*0.07;
+  const splash=new Float32Array(N),drip=new Float32Array(N),sH=H*0.045,dH=H*0.13;
   // 列ごとの雨だれの強さ（細い筋がまばらに出るように）
   const colNoise=new Float32Array(W);for(let x=0;x<W;x++)colNoise[x]=hash2(x>>1,7);
   const cn=gauss1d(colNoise,Math.max(1,W/700));let cmin=1e9,cmax=-1e9;for(const v of cn){cmin=Math.min(cmin,v);cmax=Math.max(cmax,v)}
+  // 筋ごとに長さと濃さをばらつかせて、四角いかたまりではなく細い縦筋に見せる
+  const len=new Float32Array(W),fine=new Float32Array(W);for(let x=0;x<W;x++){len[x]=0.35+1.6*Math.pow(hash2(x>>2,13),2);fine[x]=hash2(x,29)>0.5?1:0.2}
   for(let x=0;x<W;x++){
-    let d=1e9;for(let y=H-1;y>=0;y--){const i=y*W+x;if(M[i]){d=d>1e8?0:d+1;splash[i]=Math.exp(-d/sH)}else d=1e9}
-    let u=1e9;for(let y=0;y<H;y++){const i=y*W+x;if(M[i]){u=u>1e8?0:u+1;const s=Math.pow((cn[x]-cmin)/(cmax-cmin+1e-6),3);drip[i]=Math.exp(-u/dH)*s}else u=1e9}}
+    let d=1e9;for(let y=H-1;y>=0;y--){const i=y*W+x;if(M[i]){d=d>1e8?0:d+1;splash[i]=Math.exp(-d/sH)}else if(d<1e8)d++}
+    let u=1e9;for(let y=0;y<H;y++){const i=y*W+x;if(M[i]){u=u>1e8?0:u+1;const s=Math.pow((cn[x]-cmin)/(cmax-cmin+1e-6),3);drip[i]=Math.exp(-u/(dH*len[x]))*s*fine[x]}else u=1e9}}
   const grain=new Float32Array(N);for(let i=0;i<N;i++)grain[i]=hash2(i%W>>2,(i/W|0)>>2);const gs=gauss(grain,W,H,Math.max(1.5,W/400));
   const out=new Float32Array(n);
-  for(let k=0;k<n;k++){const i=S.idx[k];out[k]=Math.min(1,(0.16+0.75*splash[i]+0.85*drip[i])*(0.55+0.9*gs[i]))}
+  for(let k=0;k<n;k++){const i=S.idx[k];out[k]=Math.min(1,(0.22+0.8*splash[i]+1.7*drip[i])*(0.55+0.9*gs[i]))}
   S.dirt=out;S._dirtFor=S.idx;return out}
 const DUST_LIN=hexRgb("#2E2B28").map(s2l); // 汚れは黒ずみ（排気ガス・カビ・雨だれの黒い筋）
 
@@ -634,7 +636,7 @@ function draw(){
     const g=S.gain||1;
     const m=hexRgb(BY[st.main].hex).map(x=>s2l(x)*g),s=hexRgb(BY[st.side].hex).map(x=>s2l(x)*g),dust=DUST_LIN.map(x=>x*g);
     const rf=hexRgb(BY[st.roof].hex).map(x=>s2l(x)*g),ar=S.ar||null;
-    const age=view.age,dm=age?dirtMap(S):null,AMT={3:[0.40,0.24],7:[0.72,0.45],10:[0.95,0.60]}[age]||[0,0],amt=AMT[0],amtS=AMT[1]; // サイディングは汚れにくいので弱め
+    const age=view.age,dm=age?dirtMap(S):null,AMT={3:[0.38,0.24],7:[0.70,0.45],10:[0.97,0.65]}[age]||[0,0],amt=AMT[0],amtS=AMT[1]; // サイディングは汚れにくいので弱め
     const idx=S.idx,il=S.il,det=S.det,am=S.am,as=S.as,n=idx.length;
     for(let k=0;k<n;k++){const p=idx[k]*4,a=am[k],b=as[k],f=1+det[k];const dk=dm?dm[k]:0,wa=dk*amt,wb=dk*amtS;
       for(let ch=0;ch<3;ch++){const l=il[k*3+ch]*f;let v=base[p+ch];
