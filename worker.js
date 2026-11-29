@@ -66,6 +66,12 @@ export default {
         return json({favs:await list(env)});
       }
       if(url.pathname.startsWith("/api/photos"))return await photosApi(req,env,url);
+      // アステックペイント公式サイトの色見本画像を中継（色の測定用。1週間キャッシュ）
+      const chip=url.pathname.match(/^\/api\/chip\/(\d{4})$/);
+      if(chip&&req.method==="GET"){if(!CODES.has(chip[1]))return json({error:"unknown color"},404);
+        const r=await fetch(`https://astecpaints.jp/html/template/default/assets/img/color_chip/${chip[1]}.webp`,{cf:{cacheTtl:604800,cacheEverything:true}});
+        if(!r.ok)return json({error:"upstream"},502);
+        return new Response(r.body,{headers:{"content-type":r.headers.get("content-type")||"image/webp","cache-control":"public, max-age=604800"}})}
       const m=url.pathname.match(/^\/api\/favs\/(\d+)$/);
       if(m&&req.method==="DELETE"){await env.DB.prepare("DELETE FROM favs WHERE id=?").bind(Number(m[1])).run();return json({favs:await list(env)})}
       return json({error:"not found"},404);

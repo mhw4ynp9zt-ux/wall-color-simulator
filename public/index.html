@@ -234,7 +234,7 @@ body.editing{overflow:hidden}
   </section>
 
   <footer>
-    色は色見本の画像から読み取った値で、写真の日当たりに合わせて再現しています。画面の明るさや塗料のツヤで実物とは見え方が変わるため、最終決定は塗装業者の大きな見本板（A4以上）を屋外で確認してください。写真は長押しで保存できます。
+    <span id="colorSrc">色は色見本の画像から読み取った値で、</span>写真の日当たりに合わせて再現しています。画面の明るさや塗料のツヤで実物とは見え方が変わるため、最終決定は塗装業者の大きな見本板（A4以上）を屋外で確認してください。写真は長押しで保存できます。
   </footer>
 </div>
 
@@ -293,6 +293,26 @@ const DUST=lab("#B3A58E");
 function dirt(h){const a=lab(h);const d=Math.hypot(a[0]-DUST[0],a[1]-DUST[1],a[2]-DUST[2]);return d<=17?"◎":d<=30?"○":"△"}
 const DIRT_TEXT={"◎":"土埃が目立ちにくい","○":"汚れの目立ち方はふつう","△":"土埃が目立ちやすい"};
 COLORS.forEach(c=>{BY[c[1]].dirt=dirt(c[3]);BY[c[1]].L=lab(c[3])[0]});
+/* 公式の色見本（アステックペイント公式サイトの色チップ画像）から色を測って置き換える */
+let officialN=0;
+function applyOfficial(map){let n=0;for(const code in map){const c=BY[code];if(!c||!/^#[0-9A-F]{6}$/i.test(map[code]))continue;
+    const a=lab(c.hex0||c.hex),b=lab(map[code]);if(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])>30)continue; // 明らかにおかしい測定は使わない
+    c.hex0=c.hex0||c.hex;c.hex=map[code].toUpperCase();c.dirt=dirt(c.hex);c.L=lab(c.hex)[0];n++}
+  officialN=n;return n}
+async function measureChip(code){const im=await loadImg(`/api/chip/${code}`);const N=24,cv=document.createElement("canvas");cv.width=N;cv.height=N;const x=cv.getContext("2d",{willReadFrequently:true});
+  // 画像の中央60%だけを使う（縁の影や枠を避ける）
+  const w=im.naturalWidth,h=im.naturalHeight;x.drawImage(im,w*0.2,h*0.2,w*0.6,h*0.6,0,0,N,N);const d=x.getImageData(0,0,N,N).data;
+  let r=0,g=0,b=0;for(let i=0;i<N*N;i++){r+=s2l(d[i*4]/255);g+=s2l(d[i*4+1]/255);b+=s2l(d[i*4+2]/255)}
+  const f=v=>{v/=N*N;v=v<=0.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-0.055;return Math.round(Math.min(1,Math.max(0,v))*255).toString(16).padStart(2,"0")};
+  return ("#"+f(r)+f(g)+f(b)).toUpperCase()}
+async function loadOfficial(){
+  try{const c=JSON.parse(localStorage.getItem("wallsim.official.v1")||"null");if(c&&Date.now()-c.t<30*864e5&&applyOfficial(c.map)>=40){return true}}catch(e){}
+  if(favMode!=="server")return false;
+  const map={},codes=COLORS.map(c=>c[1]);let i=0;
+  await Promise.all([...Array(6)].map(async()=>{while(i<codes.length){const code=codes[i++];try{map[code]=await measureChip(code)}catch(e){}}}));
+  if(Object.keys(map).length<40)return false;
+  try{localStorage.setItem("wallsim.official.v1",JSON.stringify({t:Date.now(),map}))}catch(e){}
+  applyOfficial(map);return true}
 
 let st={main:"8089",side:"8085",target:"main",filter:"all"};
 let favs=[];
@@ -899,6 +919,7 @@ async function init(){
   }catch(e){showLoading("写真を読み込めませんでした。ページを再読み込みしてください。")}
   idb=await idbOpen();
   await syncFavs();
+  if(await loadOfficial()){$("colorSrc").textContent=`色はアステックペイント公式サイトの色見本（${officialN}色）から測った値で、`;refreshUI();outD=null}
   const recs=(await storeAll())||[];recs.sort((a,b)=>a.created-b.created);
   if(favMode==="server"){
     for(const r of recs){try{await uploadLocal(r);await storeDel(r.id)}catch(e){scenes.push({id:r.id,name:r.name,W:r.W,H:r.H,gain:r.gain||1,thumb:r.thumb,rec:r})}}
