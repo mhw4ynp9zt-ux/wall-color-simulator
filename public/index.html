@@ -556,10 +556,30 @@ async function storeDel(id){delete memStore[id];await idbTx("readwrite",s=>s.del
 function canvasBlob(c,type,q){return new Promise(r=>c.toBlob(r,type,q))}
 function maskCanvas(mM,mS,W,H){const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");const d=x.createImageData(W,H);for(let i=0;i<W*H;i++){d.data[i*4]=mM[i];d.data[i*4+1]=mS[i];d.data[i*4+3]=255}x.putImageData(d,0,0);return c}
 async function blobPixels(blob,W,H){const u=URL.createObjectURL(blob);try{const im=await loadImg(u);return pixels(im,W,H)}finally{URL.revokeObjectURL(u)}}
+async function getBlob(u){const r=await fetch(u);if(!r.ok)throw new Error("photo "+r.status);return r.blob()}
+/* みんなの写真（Cloudflare D1）。つながらない時はこの端末(IndexedDB)に保存 */
+async function photoApi(method,path,form){const r=await fetch(path,{method,body:form,cache:"no-store"});const ct=r.headers.get("content-type")||"";
+  if(!ct.includes("json"))throw new Error("no api");const d=await r.json();if(!r.ok||!d.photos)throw new Error(d.error||"api");return d}
+function applyPhotoList(list){
+  const ids=new Set(list.map(p=>p.id));
+  for(const p of list){let S=scenes.find(x=>x.id===p.id);
+    if(!S){scenes.push({id:p.id,name:p.name,W:p.w,H:p.h,gain:p.gain,thumb:p.thumb,ver:p.ver,who:p.who,remote:true});continue}
+    S.name=p.name;S.thumb=p.thumb;S.who=p.who;if(!(cur===S&&gainT))S.gain=p.gain;
+    if(S.ver!==p.ver){S.ver=p.ver;S.idx=null;S.mMain=null;S.mSide=null;if(cur===S)selectScene(S.id)}}
+  const gone=scenes.filter(x=>x.remote&&!ids.has(x.id));
+  if(gone.length){scenes=scenes.filter(x=>!gone.includes(x));if(gone.includes(cur)){outD=null;selectScene("default");return}}
+  renderScenes();
+}
+async function syncScenes(){if(favMode!=="server")return;try{const d=await photoApi("GET","/api/photos");applyPhotoList(d.photos)}catch(e){}}
+function sceneForm(T,{photo,mask,gain,name,meta}){const f=new FormData();if(photo)f.append("photo",photo,"photo.jpg");if(mask)f.append("mask",mask,"mask.png");
+  if(gain!==undefined)f.append("gain",String(gain));if(name!==undefined)f.append("name",name);
+  if(meta){f.append("w",String(T.W));f.append("h",String(T.H));f.append("thumb",T.thumb);f.append("who",whoName())}return f}
+async function uploadLocal(rec){ // この端末だけの写真を共有へ移す
+  const d=await photoApi("POST","/api/photos",sceneForm({W:rec.W,H:rec.H,thumb:rec.thumb},{photo:rec.photo,mask:rec.mask,gain:rec.gain||1,name:rec.name,meta:true}));return d}
 async function hydrate(S){ // 保存データから解析済みシーンを作る
   if(S.idx)return S;
-  if(!S.base)S.base=await blobPixels(S.rec.photo,S.W,S.H);
-  if(!S.mMain){const mp=await blobPixels(S.rec.mask,S.W,S.H);S.mMain=new Uint8Array(S.W*S.H);S.mSide=new Uint8Array(S.W*S.H);for(let i=0;i<S.W*S.H;i++){S.mMain[i]=mp[i*4];S.mSide[i]=mp[i*4+1]}}
+  if(!S.base)S.base=await blobPixels(S.remote?await getBlob(`/api/photos/${S.id}/photo`):S.rec.photo,S.W,S.H);
+  if(!S.mMain){const mp=await blobPixels(S.remote?await getBlob(`/api/photos/${S.id}/mask?v=${S.ver}`):S.rec.mask,S.W,S.H);S.mMain=new Uint8Array(S.W*S.H);S.mSide=new Uint8Array(S.W*S.H);for(let i=0;i<S.W*S.H;i++){S.mMain[i]=mp[i*4];S.mSide[i]=mp[i*4+1]}}
   await new Promise(r=>setTimeout(r,30));
   Object.assign(S,analyze(S.base,S.W,S.H,S.mMain,S.mSide));
   if(!S.before)S.before=toDataURL(S.base,S.W,S.H);
@@ -813,16 +833,23 @@ $("edDone").onclick=async()=>{
   await new Promise(r=>setTimeout(r,40));
   try{
     const res=analyze(S.base,S.W,S.H,S.mMain,S.mSide);
-    let T;
-    if(S.isNew){const n=scenes.filter(s=>s.id!=="default").length+1;
-      T={id:"p"+Date.now().toString(36),name:"写真"+n,W:S.W,H:S.H,base:S.base,mMain:S.mMain,mSide:S.mSide,gain:1,thumb:makeThumb(S.base,S.W,S.H),before:toDataURL(S.base,S.W,S.H)};scenes.push(T)}
-    else{T=S.ref;T.mMain=S.mMain;T.mSide=S.mSide}
+    const maskBlob=await canvasBlob(maskCanvas(S.mMain,S.mSide,S.W,S.H),"image/png");
+    let T,note="";
+    if(S.isNew){const n=scenes.filter(s=>s.id!=="default").length+1;const w=whoName();
+      T={id:"p"+Date.now().toString(36),name:w?`${w}さんの写真`:"写真"+n,W:S.W,H:S.H,base:S.base,mMain:S.mMain,mSide:S.mSide,gain:1,thumb:makeThumb(S.base,S.W,S.H),before:toDataURL(S.base,S.W,S.H)};
+      const pc=document.createElement("canvas");pc.width=T.W;pc.height=T.H;const px=pc.getContext("2d");const d=px.createImageData(T.W,T.H);d.data.set(T.base);px.putImageData(d,0,0);
+      const photoBlob=await canvasBlob(pc,"image/jpeg",0.88);
+      if(favMode==="server"){$("edMsg").textContent="みんなの写真に保存しています…";
+        try{const d=await photoApi("POST","/api/photos",sceneForm(T,{photo:photoBlob,mask:maskBlob,gain:1,name:T.name,meta:true}));
+          const p=d.photos.find(x=>x.id===d.id);Object.assign(T,{id:d.id,remote:true,ver:p?p.ver:1,who:whoName()});note="みんなの写真に保存しました。このアプリを使う全員が見られます。"}
+        catch(e){note="共有に保存できなかったため、この端末だけに保存しました。"}}
+      if(!T.remote){T.rec={id:T.id,name:T.name,W:T.W,H:T.H,gain:1,thumb:T.thumb,created:Date.now(),photo:photoBlob,mask:maskBlob};await storePut(T.rec)}
+      scenes.push(T)}
+    else{T=S.ref;T.mMain=S.mMain;T.mSide=S.mSide;
+      if(T.remote){try{const d=await photoApi("PUT","/api/photos/"+T.id,sceneForm(T,{mask:maskBlob}));const p=d.photos.find(x=>x.id===T.id);if(p)T.ver=p.ver}catch(e){note="共有の写真を更新できませんでした。通信状態を確認してもう一度お試しください。"}}
+      else{T.rec.mask=maskBlob;await storePut(T.rec)}}
     Object.assign(T,res);
-    const pc=document.createElement("canvas");pc.width=T.W;pc.height=T.H;const px=pc.getContext("2d");const d=px.createImageData(T.W,T.H);d.data.set(T.base);px.putImageData(d,0,0);
-    T.rec={id:T.id,name:T.name,W:T.W,H:T.H,gain:T.gain,thumb:T.thumb,created:T.rec?T.rec.created:Date.now(),
-      photo:T.rec?T.rec.photo:await canvasBlob(pc,"image/jpeg",0.92),mask:await canvasBlob(maskCanvas(T.mMain,T.mSide,T.W,T.H),"image/png")};
-    await storePut(T.rec);
-    closeEditor();outD=null;await selectScene(T.id);
+    closeEditor();outD=null;await selectScene(T.id);$("sceneMsg").textContent=note;
   }catch(e){console.error(e);$("edMsg").textContent="解析に失敗しました。範囲を少し広めに選び直してみてください。"}
   finally{$("edDone").disabled=false}
 };
@@ -858,10 +885,11 @@ $("editMask").onclick=async()=>{const T=cur;if(!T||T.id==="default")return;await
 let delArm=false;
 $("delScene").onclick=async()=>{const T=cur;if(!T||T.id==="default")return;
   if(!delArm){delArm=true;$("delScene").textContent="もう一度押すと削除";setTimeout(()=>{delArm=false;$("delScene").textContent="この写真を削除"},3000);return}
+  if(T.remote){try{const d=await photoApi("DELETE","/api/photos/"+T.id);scenes=scenes.filter(s=>s!==T);outD=null;await selectScene("default");applyPhotoList(d.photos)}catch(e){$("sceneMsg").textContent="削除できませんでした。通信状態を確認してください。"}return}
   await storeDel(T.id);scenes=scenes.filter(s=>s!==T);outD=null;selectScene("default")};
 let gainT=null;
 $("gain").oninput=e=>{if(!cur)return;cur.gain=+e.target.value/100;$("gainVal").textContent=e.target.value+"%";draw();
-  clearTimeout(gainT);gainT=setTimeout(()=>{if(cur.id==="default"){try{localStorage.setItem("wallsim.gain",String(cur.gain))}catch(e){}}else if(cur.rec){cur.rec.gain=cur.gain;storePut(cur.rec)}},400)};
+  clearTimeout(gainT);gainT=setTimeout(()=>{if(cur.id==="default"){try{localStorage.setItem("wallsim.gain",String(cur.gain))}catch(e){}}else if(cur.remote){const T=cur;photoApi("PUT","/api/photos/"+T.id,sceneForm(T,{gain:T.gain})).then(d=>{const p=d.photos.find(x=>x.id===T.id);if(p)T.ver=p.ver}).catch(()=>{})}else if(cur.rec){cur.rec.gain=cur.gain;storePut(cur.rec)}gainT=null},400)};
 
 async function init(){
   refreshUI();
@@ -870,17 +898,24 @@ async function init(){
     scenes.push(D);ready=true;
   }catch(e){showLoading("写真を読み込めませんでした。ページを再読み込みしてください。")}
   idb=await idbOpen();
-  if(!idb)$("sceneMsg").textContent="この環境では追加した写真を保存できないため、ページを閉じると消えます。";
+  await syncFavs();
   const recs=(await storeAll())||[];recs.sort((a,b)=>a.created-b.created);
-  for(const r of recs)scenes.push({id:r.id,name:r.name,W:r.W,H:r.H,gain:r.gain||1,thumb:r.thumb,rec:r});
+  if(favMode==="server"){
+    for(const r of recs){try{await uploadLocal(r);await storeDel(r.id)}catch(e){scenes.push({id:r.id,name:r.name,W:r.W,H:r.H,gain:r.gain||1,thumb:r.thumb,rec:r})}}
+    try{const d=await photoApi("GET","/api/photos");for(const p of d.photos)scenes.push({id:p.id,name:p.name,W:p.w,H:p.h,gain:p.gain,thumb:p.thumb,ver:p.ver,who:p.who,remote:true})}catch(e){}
+    $("sceneMsg").textContent="追加した写真と塗る範囲は、このアプリを使う全員で共有されます。";
+  }else{
+    for(const r of recs)scenes.push({id:r.id,name:r.name,W:r.W,H:r.H,gain:r.gain||1,thumb:r.thumb,rec:r});
+    $("sceneMsg").textContent=idb?"共有サーバーにつながらないため、追加した写真はこの端末だけに保存されます。":"この環境では追加した写真を保存できないため、ページを閉じると消えます。";
+  }
   ready=true;
   let want="default";try{want=localStorage.getItem("wallsim.scene")||"default"}catch(e){}
   if(!scenes.find(s=>s.id===want))want=scenes[0]?scenes[0].id:null;
   if(want)await selectScene(want);else renderScenes();
 }
-init();syncFavs();
-setInterval(()=>{if(document.visibilityState==="visible"&&favMode==="server")syncFavs()},30000);
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")syncFavs()});
+init();
+setInterval(()=>{if(document.visibilityState==="visible"&&favMode==="server"){syncFavs();syncScenes()}},30000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&ready){syncFavs();syncScenes()}});
 window.__wallsim={analyze,scenes:()=>scenes,openEditor,autoSelect:p=>autoSelect(p),ed,AI};
 
 if("serviceWorker" in navigator&&location.protocol==="https:"&&!/claude|claudeusercontent/.test(location.hostname)){try{navigator.serviceWorker.register("sw.js").catch(()=>{})}catch(e){}}

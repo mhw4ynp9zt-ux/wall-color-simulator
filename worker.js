@@ -4,6 +4,50 @@ const MAX=300;
 const json=(d,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const clean=(v,n)=>String(v??"").replace(/[\u0000-\u001f<>]/g,"").trim().slice(0,n);
 async function list(env){const r=await env.DB.prepare("SELECT id,main,side,who,memo,created FROM favs ORDER BY created DESC LIMIT ?").bind(MAX).all();return r.results||[]}
+/* みんなの写真（家の写真＋塗る範囲）。写真は1枚2MBまで（D1の上限） */
+const PMAX=30,BMAX=1900000;
+const isJpeg=b=>b.length>3&&b[0]===0xFF&&b[1]===0xD8;
+const isPng=b=>b.length>8&&b[0]===0x89&&b[1]===0x50&&b[2]===0x4E&&b[3]===0x47;
+async function fileBytes(f){if(!f||typeof f==="string")return null;return new Uint8Array(await f.arrayBuffer())}
+async function plist(env){const r=await env.DB.prepare("SELECT id,name,w,h,gain,thumb,who,ver,created FROM photos ORDER BY created ASC").all();return r.results||[]}
+function bin(v,type,cache){const u=v instanceof Uint8Array?v:new Uint8Array(v);return new Response(u,{headers:{"content-type":type,"cache-control":cache}})}
+async function photosApi(req,env,url){
+  const p=url.pathname.split("/").filter(Boolean);// ["api","photos",id?,part?]
+  const id=p[2],part=p[3];
+  if(!id){
+    if(req.method==="GET")return json({photos:await plist(env)});
+    if(req.method==="POST"){
+      const c=await env.DB.prepare("SELECT COUNT(*) AS n FROM photos").first();if(c&&c.n>=PMAX)return json({error:"full"},409);
+      const f=await req.formData();const photo=await fileBytes(f.get("photo")),mask=await fileBytes(f.get("mask"));
+      const w=parseInt(f.get("w")),h=parseInt(f.get("h"));const thumb=String(f.get("thumb")||"");
+      if(!photo||!isJpeg(photo)||photo.length>BMAX||!mask||!isPng(mask)||mask.length>BMAX)return json({error:"bad file"},400);
+      if(!(w>0&&h>0&&w<=2048&&h<=2048)||!thumb.startsWith("data:image/jpeg;base64,")||thumb.length>40000)return json({error:"bad meta"},400);
+      const gain=Math.min(1.6,Math.max(0.6,parseFloat(f.get("gain"))||1));
+      const nid="p"+crypto.randomUUID().replace(/-/g,"").slice(0,16);
+      await env.DB.prepare("INSERT INTO photos(id,name,w,h,gain,thumb,who,photo,mask,ver,created) VALUES(?,?,?,?,?,?,?,?,?,1,?)")
+        .bind(nid,clean(f.get("name"),20)||"写真",w,h,gain,thumb,clean(f.get("who"),20),photo.buffer,mask.buffer,Date.now()).run();
+      return json({id:nid,photos:await plist(env)});
+    }
+    return json({error:"method"},405);
+  }
+  if(!/^p[0-9a-f]{16}$/.test(id))return json({error:"not found"},404);
+  if(req.method==="GET"&&(part==="photo"||part==="mask")){
+    const row=await env.DB.prepare(`SELECT ${part} AS b FROM photos WHERE id=?`).bind(id).first();
+    if(!row)return json({error:"not found"},404);
+    return bin(row.b,part==="photo"?"image/jpeg":"image/png",part==="photo"?"private, max-age=31536000, immutable":"no-store");
+  }
+  if(!part&&req.method==="PUT"){
+    const f=await req.formData();const sets=[],vals=[];
+    const mask=await fileBytes(f.get("mask"));if(mask){if(!isPng(mask)||mask.length>BMAX)return json({error:"bad file"},400);sets.push("mask=?");vals.push(mask.buffer)}
+    if(f.get("gain")!==null){sets.push("gain=?");vals.push(Math.min(1.6,Math.max(0.6,parseFloat(f.get("gain"))||1)))}
+    if(f.get("name")!==null){const n=clean(f.get("name"),20);if(n){sets.push("name=?");vals.push(n)}}
+    if(!sets.length)return json({photos:await plist(env)});
+    await env.DB.prepare(`UPDATE photos SET ${sets.join(",")},ver=ver+1 WHERE id=?`).bind(...vals,id).run();
+    return json({photos:await plist(env)});
+  }
+  if(!part&&req.method==="DELETE"){await env.DB.prepare("DELETE FROM photos WHERE id=?").bind(id).run();return json({photos:await plist(env)})}
+  return json({error:"not found"},404);
+}
 export default {
   async fetch(req,env){
     const url=new URL(req.url);
@@ -21,6 +65,7 @@ export default {
           .bind(main,side,clean(b.who,20),clean(b.memo,60),Date.now()).run();
         return json({favs:await list(env)});
       }
+      if(url.pathname.startsWith("/api/photos"))return await photosApi(req,env,url);
       const m=url.pathname.match(/^\/api\/favs\/(\d+)$/);
       if(m&&req.method==="DELETE"){await env.DB.prepare("DELETE FROM favs WHERE id=?").bind(Number(m[1])).run();return json({favs:await list(env)})}
       return json({error:"not found"},404);
