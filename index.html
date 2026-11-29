@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>わが家の外壁カラーシミュレーター</title>
+<meta name="theme-color" content="#355F6E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="外壁カラー">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* layout: 写真プレビューを上部に固定し、その下で塗る場所→色を選ぶ一列構成（北欧の白樺と湖の色） */
+:root{
+  --bg:#F3F4F1; --surface:#FFFFFF; --ink:#1F2A2E; --muted:#5E6A6E; --line:#DCE0DC; --accent:#355F6E; --accent-soft:#E2ECEF;
+  --good:#2F6B4B; --mid:#8A6A1F; --bad:#9A3B2E;
+  --font-body:"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+  --font-display:"Zen Kaku Gothic New","Hiragino Sans",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#141A1C; --surface:#1C2427; --ink:#E7ECEA; --muted:#9AA7AA; --line:#2E393C; --accent:#8FB8C6; --accent-soft:#22343A;
+    --good:#7FC29C; --mid:#D8B45E; --bad:#E59180; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#141A1C; --surface:#1C2427; --ink:#E7ECEA; --muted:#9AA7AA; --line:#2E393C; --accent:#8FB8C6; --accent-soft:#22343A;
+  --good:#7FC29C; --mid:#D8B45E; --bad:#E59180; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);-webkit-text-size-adjust:100%}
+body{line-height:1.6}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px 48px}
+header{padding:18px 0 10px;display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-family:var(--font-display);font-weight:700;font-size:20px;margin:0;letter-spacing:.02em;text-wrap:balance}
+header p{margin:0;color:var(--muted);font-size:12.5px}
+.stage{position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0 10px}
+.photo{position:relative;border-radius:14px;overflow:hidden;background:var(--line);aspect-ratio:1080/1444;max-height:44vh;margin:0 auto}
+.photo img{display:block;width:100%;height:100%;object-fit:contain;background:var(--line)}
+.badge{position:absolute;left:10px;top:10px;background:rgba(20,26,28,.72);color:#fff;font-size:12px;padding:3px 10px;border-radius:999px;opacity:0;transition:opacity .15s}
+.photo.before .badge{opacity:1}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:14px;background:var(--line)}
+.bar{display:flex;gap:8px;margin-top:8px;align-items:center}
+.bar .now{flex:1;min-width:0;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button{font-family:inherit;color:inherit;cursor:pointer}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 12px;font-size:13.5px;font-weight:500;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.btn:active{transform:scale(.98)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+button:focus-visible,.sw:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.targets{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 4px}
+.target{display:flex;gap:10px;align-items:center;text-align:left;border:1.5px solid var(--line);background:var(--surface);border-radius:12px;padding:10px;min-width:0}
+.target[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.target .chip{width:38px;height:38px;border-radius:8px;flex:none;border:1px solid rgba(0,0,0,.12)}
+.target .t{min-width:0}
+.target .lab{font-size:11.5px;color:var(--muted);display:block}
+.target .nm{font-size:14px;font-weight:700;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.target .sc{font-size:11.5px;display:block}
+section{margin-top:22px}
+h2{font-size:15px;font-weight:700;margin:0 0 4px}
+.note{font-size:12.5px;color:var(--muted);margin:0 0 10px}
+.presets{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.preset{scroll-snap-align:start;flex:none;width:132px;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:8px;text-align:left}
+.preset .pair{display:flex;height:34px;border-radius:7px;overflow:hidden;border:1px solid rgba(0,0,0,.1)}
+.preset .pair span:first-child{flex:2.2}.preset .pair span:last-child{flex:1}
+.preset b{display:block;font-size:13px;margin-top:6px}
+.preset small{display:block;font-size:11px;color:var(--muted);line-height:1.4;font-variant-numeric:tabular-nums}
+.preset.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.filters .btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+.group h3{font-size:13px;font-weight:500;color:var(--muted);margin:14px 0 8px;display:flex;align-items:center;gap:8px}
+.group h3::after{content:"";flex:1;height:1px;background:var(--line)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px}
+.sw{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:5px;text-align:left;position:relative}
+.sw .c{height:44px;border-radius:6px;border:1px solid rgba(0,0,0,.08)}
+.sw .code{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:4px;display:block}
+.sw .n{font-size:12px;font-weight:500;display:block;line-height:1.35}
+.sw .dirt{position:absolute;top:8px;right:8px;font-size:10.5px;font-weight:700;background:rgba(255,255,255,.85);color:#2b3337;border-radius:999px;padding:0 6px;line-height:18px}
+.sw.sel-main{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.sw.sel-side{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent);outline:2px dashed var(--accent);outline-offset:2px}
+.sw .tag{display:inline-block;font-size:10px;background:var(--accent);color:var(--bg);border-radius:4px;padding:0 5px;margin-top:3px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.legend span b{font-weight:700}
+.recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.rec{display:flex;flex-direction:column;gap:6px;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:8px}
+.rec .pair{display:flex;height:30px;border-radius:7px;overflow:hidden;border:1px solid rgba(0,0,0,.1)}
+.rec .pair span:first-child{flex:2.2}.rec .pair span:last-child{flex:1}
+.rec b{font-size:13px;line-height:1.35}
+.rec small{font-size:11.5px;color:var(--muted);line-height:1.45}
+.rec.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.favs{display:flex;flex-direction:column;gap:8px}
+.fav{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:8px 10px}
+.fav .pair{display:flex;width:64px;height:30px;border-radius:6px;overflow:hidden;flex:none;border:1px solid rgba(0,0,0,.1)}
+.fav .pair span:first-child{flex:2}.fav .pair span:last-child{flex:1}
+.fav .txt{flex:1;min-width:0;font-size:12.5px;line-height:1.4}
+.fav .txt b{font-size:13px}
+.fav .x{border:none;background:none;color:var(--muted);font-size:18px;padding:4px 8px}
+.empty{font-size:13px;color:var(--muted);border:1px dashed var(--line);border-radius:12px;padding:12px}
+footer{margin-top:28px;font-size:11.5px;color:var(--muted);line-height:1.7}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+@media (min-width:700px){.photo{max-height:58vh}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>わが家の外壁カラーシミュレーター</h1>
+    <p>屋根専用色を除く69色から、2か所を塗り分け</p>
+  </header>
+
+  <div class="stage">
+    <div class="photo" id="photo">
+      <img id="view" alt="塗り替え後のイメージ写真">
+      <span class="badge">現在の外壁</span>
+      <div class="loading" id="loading">写真を読み込み中…</div>
+    </div>
+    <div class="bar">
+      <span class="now" id="now"></span>
+      <button class="btn" id="hold" aria-label="押している間、現在の外壁を表示">押して比較</button>
+      <button class="btn primary" id="save">お気に入りに追加</button>
+    </div>
+  </div>
+
+  <div class="targets" role="group" aria-label="塗る場所">
+    <button class="target" id="tMain" aria-pressed="true">
+      <span class="chip" id="chipMain"></span>
+      <span class="t"><span class="lab">本体（塗り壁・広い面）</span><span class="nm" id="nmMain"></span><span class="sc" id="scMain"></span></span>
+    </button>
+    <button class="target" id="tSide" aria-pressed="false">
+      <span class="chip" id="chipSide"></span>
+      <span class="t"><span class="lab">アクセント（サイディング）</span><span class="nm" id="nmSide"></span><span class="sc" id="scSide"></span></span>
+    </button>
+  </div>
+
+  <section id="recSec">
+    <h2 id="recTitle"></h2>
+    <p class="note" id="recNote"></p>
+    <div class="recs" id="recs"></div>
+  </section>
+
+  <section>
+    <h2>おすすめの組み合わせ</h2>
+    <p class="note">汚れやすい塗り壁には土埃が目立ちにくい色を、汚れに強いサイディングには差し色を合わせています。</p>
+    <div class="presets" id="presets"></div>
+  </section>
+
+  <section>
+    <h2 id="palTitle">本体の色を選ぶ</h2>
+    <div class="legend" style="margin-bottom:8px">
+      <span>土埃の目立ちにくさ（目安）</span>
+      <span><b>◎</b> 目立ちにくい</span><span><b>○</b> ふつう</span><span><b>△</b> 目立ちやすい</span>
+    </div>
+    <div class="filters" role="group" aria-label="色の絞り込み">
+      <button class="btn" id="fAll" aria-pressed="true">すべて</button>
+      <button class="btn" id="fDirt" aria-pressed="false">汚れが目立ちにくい色</button>
+      <button class="btn" id="fLight" aria-pressed="false">明るめの色</button>
+    </div>
+    <div id="palette"></div>
+  </section>
+
+  <section>
+    <h2>お気に入り</h2>
+    <p class="note">このブラウザにだけ保存されます。タップで写真に反映します。</p>
+    <div class="favs" id="favs"></div>
+  </section>
+
+  <footer>
+    色は色見本の画像から読み取った値で、写真の日当たりに合わせて再現しています。画面の明るさや塗料のツヤで実物とは見え方が変わるため、最終決定は塗装業者の大きな見本板（A4以上）を屋外で確認してください。写真は長押しで保存できます。
+  </footer>
+</div>
+
+<script>
+const COLORS=[
+["W","9002","オレンジホワイト","#FCEDDA"],["W","9008","アプリコット","#F2D4AC"],["W","8086","サンダルウッド","#ECDCC0"],["W","9010","クールホワイト","#FBF9F6"],["W","8091","ブロークンホワイト","#F9EFD9"],["W","9003","ホワイトリリィ","#FFFBE8"],
+["W","9007","ピーチ","#F2D9D3"],["W","9015","オールドローズ","#D3ADA5"],["W","9018","ベビーピンク","#EEDEDB"],["W","8093","ペールビスケット","#E7D1B4"],["W","8096","ライトクリーム","#FAEDD2"],["W","9009","レモン","#F3E7B5"],
+["W","8073","トスカニー","#DFB195"],["W","9019","フォギーオレンジ","#ECDCCB"],["W","8087","スムースクリーム","#EDDABB"],["W","8097","ライトラテ","#E2CCA9"],["W","8092","ニュートラルホワイト","#F0E4CE"],["W","9020","エクリュ","#F2EEDD"],
+["W","8072","ワームクレイ","#C98669"],["W","8095","ミッドビスケット","#DDB892"],["W","8084","メリーノ","#CEB497"],["W","8089","ストーン","#D0C0A4"],["W","8085","オフホワイト","#DCD8CF"],["W","8109","ガルグレー","#C5C5BF"],
+["W","8213","ブリックレッド","#D12203"],["W","8214","シナモン","#BF4722"],["W","8081","バーチグレー","#B2A39B"],["W","8094","クエリー","#BA9F80"],["W","8112","チーノ","#BCAC94"],["W","8111","オータム","#CBC8B1"],
+["W","8211","コーヒーブラウン","#7D5C45"],["W","8071","クレイトーン","#A75030"],["W","8070","テラコッタ","#944D30"],["W","8088","モカ","#B0978B"],["W","8205","サンドベージュ","#B1AD98"],["W","8105","フレンチグリーン","#959C7F"],
+["W","9013","パワーレッド","#951F26"],["W","8076","リーガルブラウン","#542725"],["W","8074","アイアンバーグ","#4B3733"],["W","8083","ベイジュ","#957E75"],["W","8100","ミストグリーン","#858877"],["W","8101","リバーガム","#687369"],
+["W","8077","ヤララブラウン","#4B1E1B"],["W","8075","バイオニア","#2D131B"],
+["C","8207","クラシックローズ","#DAB3AD"],["C","8202","ペールピンク","#F5EBEB"],["C","9011","ローズグレイ","#D8C0BB"],["C","9004","セラドングリーン","#EFF6EA"],["C","9016","パストグリーン","#B9C9CC"],["C","9012","クールグレイ","#C4C7C9"],
+["C","8203","ローズベージュ","#BC9F8F"],["C","8204","グレージュ","#B09C8F"],["C","8208","スモーキースカイ","#50A3B2"],["C","9017","ブルーグレイ","#9BA2AF"],["C","8216","ブルーアッシュ","#2D72A9"],["C","8215","スレートブルー","#7497AD"],
+["C","8210","チョコレートブラウン","#3A070F"],["C","8212","ココアブラウン","#904C3F"],["C","8080","スレートグレー","#3E4246"],["C","8078","ウィザードコッパー","#403A3C"],["C","8108","マウンテンブルー","#1B3646"],["C","8082","ニンバス","#555960"],
+["C","8079","チャコール","#1A1919"],
+["N","8113","トゥルーホワイト","#F9FAF9"],["N","8201","シルキーホワイト","#F3F5F6"],["N","9006","ペリウィンクルブルー","#F4F7FA"],["N","8200","パールグレイ","#E9EBEC"],["N","8206","グレイドルフィン","#B6AAA9"],["N","8209","ミネラルグレイ","#858085"]
+];
+const GROUPS={W:"ウォームカラー（イエローベース）",C:"クールカラー（ブルーベース）",N:"ニュートラルカラー"};
+const PRESETS=[
+["北欧ナチュラル","8089","8085"],["サンド＆ホワイト","8205","8201"],["フィヨルドブルー","8109","8215"],["グレージュ＆白","8204","8085"],["セージの庭","8089","8105"],
+["モスグリーン","8111","8100"],["ウッドラテ","8112","8113"],["森の深緑","8109","8101"],["モダンチャコール","8206","8082"],["霧の朝","9012","9017"]
+];
+const BY={};COLORS.forEach(c=>BY[c[1]]={g:c[0],code:c[1],name:c[2],hex:c[3]});
+
+function hexRgb(h){return[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255)}
+function s2l(x){return x<=0.04045?x/12.92:Math.pow((x+0.055)/1.055,2.4)}
+function lab(h){const [r,g,b]=hexRgb(h).map(s2l);
+  let X=(r*0.4124+g*0.3576+b*0.1805)/0.95047,Y=r*0.2126+g*0.7152+b*0.0722,Z=(r*0.0193+g*0.1192+b*0.9505)/1.08883;
+  const f=t=>t>0.008856?Math.cbrt(t):7.787*t+16/116;X=f(X);Y=f(Y);Z=f(Z);return[116*Y-16,500*(X-Y),200*(Y-Z)]}
+const DUST=lab("#B3A58E");
+function dirt(h){const a=lab(h);const d=Math.hypot(a[0]-DUST[0],a[1]-DUST[1],a[2]-DUST[2]);return d<=17?"◎":d<=30?"○":"△"}
+const DIRT_TEXT={"◎":"土埃が目立ちにくい","○":"汚れの目立ち方はふつう","△":"土埃が目立ちやすい"};
+COLORS.forEach(c=>{BY[c[1]].dirt=dirt(c[3]);BY[c[1]].L=lab(c[3])[0]});
+
+let st={main:"8089",side:"8085",target:"main",filter:"all"};
+let favs=[];
+try{const s=JSON.parse(localStorage.getItem("wallsim.state")||"null");if(s&&BY[s.main]&&BY[s.side])Object.assign(st,{main:s.main,side:s.side});
+favs=JSON.parse(localStorage.getItem("wallsim.favs")||"[]").filter(f=>BY[f.main]&&BY[f.side]);}catch(e){}
+function persist(){try{localStorage.setItem("wallsim.state",JSON.stringify({main:st.main,side:st.side}));localStorage.setItem("wallsim.favs",JSON.stringify(favs));}catch(e){}}
+
+const $=id=>document.getElementById(id);
+function label(code){const c=BY[code];return `${c.code} ${c.name}`}
+
+function renderTargets(){
+  const m=BY[st.main],s=BY[st.side];
+  $("chipMain").style.background=m.hex;$("chipSide").style.background=s.hex;
+  $("nmMain").textContent=label(st.main);$("nmSide").textContent=label(st.side);
+  $("scMain").textContent=m.dirt+" "+DIRT_TEXT[m.dirt];
+  $("scSide").textContent=s.dirt+" "+DIRT_TEXT[s.dirt];
+  $("tMain").setAttribute("aria-pressed",st.target==="main");$("tSide").setAttribute("aria-pressed",st.target==="side");
+  $("palTitle").textContent=st.target==="main"?"本体（塗り壁）の色を選ぶ":"アクセント（サイディング）の色を選ぶ";
+  $("now").textContent=`本体 ${label(st.main)} ／ アクセント ${label(st.side)}`;
+}
+function renderPresets(){
+  $("presets").innerHTML=PRESETS.map((p,i)=>{const a=BY[p[1]],b=BY[p[2]];const on=p[1]===st.main&&p[2]===st.side;
+    return `<button class="preset${on?" on":""}" data-i="${i}"><span class="pair"><span style="background:${a.hex}"></span><span style="background:${b.hex}"></span></span><b>${i+1}. ${p[0]}</b><small>本体 ${a.code} ${a.name}<br>差し色 ${b.code} ${b.name}</small></button>`}).join("");
+}
+function renderPalette(){
+  let html="";
+  for(const g of ["W","C","N"]){
+    let list=COLORS.filter(c=>c[0]===g).map(c=>BY[c[1]]);
+    if(st.filter==="dirt")list=list.filter(c=>c.dirt==="◎");
+    if(st.filter==="light")list=list.filter(c=>c.L>=70);
+    if(!list.length)continue;
+    html+=`<div class="group"><h3>${GROUPS[g]}</h3><div class="grid">`+list.map(c=>{
+      const cls=c.code===st.main?" sel-main":c.code===st.side?" sel-side":"";
+      const tag=c.code===st.main?`<span class="tag">本体</span>`:c.code===st.side?`<span class="tag">アクセント</span>`:"";
+      return `<button class="sw${cls}" data-code="${c.code}" aria-label="${c.code} ${c.name}、${DIRT_TEXT[c.dirt]}"><div class="c" style="background:${c.hex}"></div><span class="dirt">${c.dirt}</span><span class="code">${c.code}</span><span class="n">${c.name}</span>${tag}</button>`}).join("")+`</div></div>`;
+  }
+  $("palette").innerHTML=html;
+}
+function renderFavs(){
+  if(!favs.length){$("favs").innerHTML=`<div class="empty">気に入った組み合わせは「お気に入りに追加」で保存できます。</div>`;return}
+  $("favs").innerHTML=favs.map((f,i)=>{const a=BY[f.main],b=BY[f.side];
+    return `<div class="fav"><button class="btn" data-apply="${i}" style="display:flex;gap:10px;align-items:center;flex:1;min-width:0;border:none;padding:0;background:none;text-align:left"><span class="pair"><span style="background:${a.hex}"></span><span style="background:${b.hex}"></span></span><span class="txt"><b>本体</b> ${a.code} ${a.name}<br><b>差し色</b> ${b.code} ${b.name}</span></button><button class="x" data-del="${i}" aria-label="削除">×</button></div>`}).join("");
+}
+function lch(h){const [L,a,b]=lab(h);return{L,C:Math.hypot(a,b),h:(Math.atan2(b,a)*180/Math.PI+360)%360}}
+function recommend(baseCode,role){
+  const B=lch(BY[baseCode].hex);
+  const arr=COLORS.map(c=>BY[c[1]]).filter(c=>c.code!==baseCode).map(c=>{
+    const X=lch(c.hex);const dL=Math.abs(X.L-B.L);let sc=0;const why=[];
+    sc+=dL<6?-3:dL<10?0:dL<=35?2:dL<=50?0.5:-1.5;
+    if(X.C<=6){sc+=1.2}else if(X.C<=22){sc+=1.5}else if(X.C<=32){sc+=0}else{sc-=3}
+    const neutral=X.C<=6||B.C<=6;let dh=180;
+    if(!neutral){dh=Math.abs(X.h-B.h);dh=Math.min(dh,360-dh);sc+=dh<35?1.2:dh>150&&X.C<=22?0.6:-0.5}else sc+=0.8;
+    if(role==="main"){
+      if(X.L<55)sc-=4; if(X.L>92)sc-=1;
+      sc+=c.dirt==="◎"?2:c.dirt==="○"?0.5:-1.5;
+    }else{ if(X.L<22)sc-=1.5; }
+    if(neutral)why.push(X.C<=6?"無彩色でどんな色にもなじむ":"くすみ色と無彩色で北欧らしい");
+    else if(dh<35)why.push("同系色で統一感が出る");
+    else if(dh>150)why.push("反対色をくすませて差し色に");
+    else why.push("やわらかな色どうしで調和");
+    if(dL>=10&&dL<=35)why.push(X.L>B.L?"明るめで軽やか":"一段濃くて引き締まる");
+    else if(dL<10)why.push("明暗差が小さく控えめ");
+    if(role==="main")why.push(DIRT_TEXT[c.dirt]);
+    const grp=(X.C<=6?"n":"h"+Math.floor(X.h/60))+(X.L>B.L?"+":"-");
+    return{c,sc,grp,why:why.join("・")};
+  }).sort((a,b)=>b.sc-a.sc);
+  const out=[],used={};
+  for(const r of arr){if(out.length>=6)break;if(r.sc<0.5)continue;if((used[r.grp]||0)>=1)continue;used[r.grp]=1;out.push(r)}
+  for(const r of arr){if(out.length>=6)break;if(!out.includes(r)&&(used[r.grp]||0)<2){used[r.grp]=(used[r.grp]||0)+1;out.push(r)}}
+  for(const r of arr){if(out.length>=6)break;if(!out.includes(r))out.push(r)}
+  return out.sort((a,b)=>b.sc-a.sc);
+}
+function renderRecs(){
+  const role=st.target==="main"?"side":"main";const baseCode=st.target==="main"?st.main:st.side;
+  $("recTitle").textContent=role==="side"?`本体「${BY[baseCode].name}」に合うアクセント`:`アクセント「${BY[baseCode].name}」に合う本体の色`;
+  $("recNote").textContent=role==="side"?"明暗差・色みの近さ・北欧らしいくすみ具合から選んでいます。タップで写真に反映します。":"広い面になるので、土埃の目立ちにくさも加味しています。タップで写真に反映します。";
+  $("recs").innerHTML=recommend(baseCode,role).map(r=>{
+    const m=role==="side"?BY[baseCode]:r.c, sd=role==="side"?r.c:BY[baseCode];
+    const on=(role==="side"?st.side:st.main)===r.c.code;
+    return `<button class="rec${on?" on":""}" data-rec="${r.c.code}" data-role="${role}"><span class="pair"><span style="background:${m.hex}"></span><span style="background:${sd.hex}"></span></span><b>${r.c.code} ${r.c.name}</b><small>${r.why}</small></button>`}).join("");
+}
+function refreshUI(){renderTargets();renderRecs();renderPresets();renderPalette();renderFavs();persist()}
+
+/* ---------- rendering ---------- */
+const W=1080,H=1444,IMAX=0.509715735912323;
+let ready=false,base,idx,il,det,am,as,canvas,ctx,out,toS;
+function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error(src));i.src=src})}
+function pixels(img){const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(img,0,0,W,H);return x.getImageData(0,0,W,H).data}
+async function init(){
+  try{
+    const [b,i,a]=await Promise.all([loadImg("base.jpg"),loadImg("illum.png"),loadImg("aux.png")]);
+    base=pixels(b);const ip=pixels(i),ap=pixels(a);
+    const list=[];for(let p=0;p<W*H;p++){if(ap[p*4]>0||ap[p*4+1]>0)list.push(p)}
+    const n=list.length;idx=new Uint32Array(list);il=new Float32Array(n*3);det=new Float32Array(n);am=new Float32Array(n);as=new Float32Array(n);
+    for(let k=0;k<n;k++){const p=idx[k]*4;il[k*3]=ip[p]/255*IMAX;il[k*3+1]=ip[p+1]/255*IMAX;il[k*3+2]=ip[p+2]/255*IMAX;
+      am[k]=ap[p]/255;as[k]=ap[p+1]/255;det[k]=(ap[p+2]-128)/600;}
+    toS=new Uint8ClampedArray(4096);for(let j=0;j<4096;j++){const x=j/4095;toS[j]=Math.round(255*(x<=0.0031308?x*12.92:1.055*Math.pow(x,1/2.4)-0.055))}
+    canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;ctx=canvas.getContext("2d");
+    out=ctx.createImageData(W,H);out.data.set(base);
+    const bc=document.createElement("canvas");bc.width=W;bc.height=H;const bx=bc.getContext("2d");const bd=bx.createImageData(W,H);bd.data.set(base);bx.putImageData(bd,0,0);
+    window.BEFORE=bc.toDataURL("image/jpeg",0.9);
+    ready=true;$("loading").remove();draw();
+  }catch(e){$("loading").textContent="写真を読み込めませんでした。ページを再読み込みしてください。"}
+}
+let lastURL=null,pending=false;
+function draw(){
+  if(!ready)return;if(pending)return;pending=true;
+  requestAnimationFrame(()=>{pending=false;
+    const m=hexRgb(BY[st.main].hex).map(s2l),s=hexRgb(BY[st.side].hex).map(s2l);
+    const D=out.data,n=idx.length;
+    for(let k=0;k<n;k++){const p=idx[k]*4,a=am[k],b=as[k],f=1+det[k];
+      for(let ch=0;ch<3;ch++){const l=il[k*3+ch]*f;let v=base[p+ch];
+        if(a>0){const c=toS[Math.min(4095,Math.max(0,Math.round(m[ch]*l*4095)))];v=v*(1-a)+c*a}
+        if(b>0){const c=toS[Math.min(4095,Math.max(0,Math.round(s[ch]*l*4095)))];v=v*(1-b)+c*b}
+        D[p+ch]=v;}}
+    ctx.putImageData(out,0,0);
+    canvas.toBlob(bl=>{if(!bl)return;const u=URL.createObjectURL(bl);$("view").src=u;if(lastURL)URL.revokeObjectURL(lastURL);lastURL=u},"image/jpeg",0.92);
+  });
+}
+
+/* ---------- events ---------- */
+$("tMain").onclick=()=>{st.target="main";refreshUI()};
+$("tSide").onclick=()=>{st.target="side";refreshUI()};
+$("palette").onclick=e=>{const b=e.target.closest(".sw");if(!b)return;st[st.target]=b.dataset.code;refreshUI();draw()};
+$("recs").onclick=e=>{const b=e.target.closest(".rec");if(!b)return;st[b.dataset.role]=b.dataset.rec;refreshUI();draw()};
+$("presets").onclick=e=>{const b=e.target.closest(".preset");if(!b)return;const p=PRESETS[+b.dataset.i];st.main=p[1];st.side=p[2];refreshUI();draw()};
+for(const [id,f] of [["fAll","all"],["fDirt","dirt"],["fLight","light"]]){$(id).onclick=()=>{st.filter=f;["fAll","fDirt","fLight"].forEach(x=>$(x).setAttribute("aria-pressed",x===id));renderPalette()}}
+$("save").onclick=()=>{if(!favs.some(f=>f.main===st.main&&f.side===st.side)){favs.unshift({main:st.main,side:st.side});persist();renderFavs();}
+  $("save").textContent="追加しました";setTimeout(()=>$("save").textContent="お気に入りに追加",1400)};
+$("favs").onclick=e=>{const d=e.target.closest("[data-del]");if(d){favs.splice(+d.dataset.del,1);persist();renderFavs();return}
+  const a=e.target.closest("[data-apply]");if(a){const f=favs[+a.dataset.apply];st.main=f.main;st.side=f.side;refreshUI();draw();window.scrollTo({top:0,behavior:"smooth"})}};
+const hold=$("hold"),photo=$("photo");
+function showBefore(on){if(!ready)return;photo.classList.toggle("before",on);$("view").src=on?window.BEFORE:lastURL}
+hold.addEventListener("pointerdown",e=>{e.preventDefault();showBefore(true)});
+["pointerup","pointerleave","pointercancel"].forEach(t=>hold.addEventListener(t,()=>{if(photo.classList.contains("before"))showBefore(false)}));
+hold.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();showBefore(true)}});
+hold.addEventListener("keyup",()=>showBefore(false));
+hold.addEventListener("contextmenu",e=>e.preventDefault());
+
+refreshUI();init();
+if("serviceWorker" in navigator&&location.protocol==="https:"&&!/claude|claudeusercontent/.test(location.hostname)){try{navigator.serviceWorker.register("sw.js").catch(()=>{})}catch(e){}}
+</script>
+</body>
+</html>
