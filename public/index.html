@@ -113,7 +113,10 @@ h2{font-size:15px;font-weight:700;margin:0 0 4px}
 footer{margin-top:28px;font-size:11.5px;color:var(--muted);line-height:1.7}
 
 .sceneBox{margin:4px 0 6px}
-.scenes{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px}
+.scenes{display:flex;gap:8px;overflow-x:auto;padding:8px 8px 6px 2px}
+.sceneWrap{position:relative;flex:none;display:flex}
+.sceneDel{position:absolute;top:-6px;right:-6px;min-width:26px;height:26px;padding:0 6px;border-radius:13px;border:1px solid var(--line);background:var(--surface);color:var(--muted,#666);font-size:14px;line-height:1;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.sceneDel.armed{background:#c0392b;border-color:#c0392b;color:#fff;font-size:12px}
 .scene{flex:none;display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);background:var(--surface);border-radius:12px;padding:5px 10px 5px 5px;font-size:12.5px;font-weight:500;max-width:180px}
 .scene img{width:36px;height:36px;border-radius:7px;object-fit:cover;flex:none;background:var(--line)}
 .scene span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -658,7 +661,7 @@ async function hydrate(S){ // 保存データから解析済みシーンを作�
 const photo=$("photo");
 function setPhotoBox(S){photo.style.aspectRatio=S.W+"/"+S.H}
 function renderScenes(){
-  const chips=scenes.map(S=>`<button class="scene${cur&&cur.id===S.id?" on":""}" data-scene="${S.id}" aria-pressed="${cur&&cur.id===S.id}"><img src="${S.thumb}" alt=""><span>${S.name}</span></button>`).join("");
+  const chips=scenes.map(S=>`<div class="sceneWrap"><button class="scene${cur&&cur.id===S.id?" on":""}" data-scene="${S.id}" aria-pressed="${cur&&cur.id===S.id}"><img src="${S.thumb}" alt=""><span>${S.name}</span></button>${S.id==="default"?"":`<button class="sceneDel${delArmId===S.id?" armed":""}" data-del="${S.id}" aria-label="${S.name}を削除">${delArmId===S.id?"削除":"×"}</button>`}</div>`).join("");
   $("scenes").innerHTML=chips+`<button class="scene add" id="addPhoto"><span class="plus" aria-hidden="true">＋</span><span>写真を追加</span></button>`;
   const custom=cur&&cur.id!=="default";
   $("sceneTools").hidden=!cur;
@@ -958,13 +961,20 @@ hold.addEventListener("pointerdown",e=>{e.preventDefault();showBefore(true)});
 hold.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();showBefore(true)}});
 hold.addEventListener("keyup",()=>showBefore(false));
 hold.addEventListener("contextmenu",e=>e.preventDefault());
-$("scenes").onclick=e=>{if(e.target.closest("#addPhoto")){$("sceneMsg").textContent="";fileIn.click();return}const b=e.target.closest("[data-scene]");if(b)selectScene(b.dataset.scene)};
+$("scenes").onclick=e=>{const del=e.target.closest("[data-del]");if(del){e.stopPropagation();const id=del.dataset.del;
+    if(delArmId!==id){delArmId=id;renderScenes();$("sceneMsg").textContent="もう一度押すと、みんなの写真から削除します。";clearTimeout(delArmT);delArmT=setTimeout(()=>{delArmId=null;renderScenes()},3000);return}
+    delArmId=null;clearTimeout(delArmT);const T=scenes.find(s=>s.id===id);if(T)deleteScene(T);return}
+  if(e.target.closest("#addPhoto")){$("sceneMsg").textContent="";fileIn.click();return}const b=e.target.closest("[data-scene]");if(b)selectScene(b.dataset.scene)};
 $("editMask").onclick=async()=>{const T=cur;if(!T||T.id==="default")return;await hydrate(T);openEditor({isNew:false,ref:T,W:T.W,H:T.H,base:T.base,mMain:T.mMain.slice(),mSide:T.mSide.slice()})};
-let delArm=false;
+let delArm=false,delArmId=null,delArmT=null;
+async function deleteScene(T){const was=cur===T;
+  try{if(T.remote){const d=await photoApi("DELETE","/api/photos/"+T.id);scenes=scenes.filter(s=>s!==T);if(was){outD=null;await selectScene("default")}applyPhotoList(d.photos)}
+    else{await storeDel(T.id);scenes=scenes.filter(s=>s!==T);if(was){outD=null;await selectScene("default")}else renderScenes()}
+    $("sceneMsg").textContent=`「${T.name}」を削除しました。`}
+  catch(e){$("sceneMsg").textContent="削除できませんでした。通信状態を確認してください。";renderScenes()}}
 $("delScene").onclick=async()=>{const T=cur;if(!T||T.id==="default")return;
   if(!delArm){delArm=true;$("delScene").textContent="もう一度押すと削除";setTimeout(()=>{delArm=false;$("delScene").textContent="この写真を削除"},3000);return}
-  if(T.remote){try{const d=await photoApi("DELETE","/api/photos/"+T.id);scenes=scenes.filter(s=>s!==T);outD=null;await selectScene("default");applyPhotoList(d.photos)}catch(e){$("sceneMsg").textContent="削除できませんでした。通信状態を確認してください。"}return}
-  await storeDel(T.id);scenes=scenes.filter(s=>s!==T);outD=null;selectScene("default")};
+  deleteScene(T)};
 let gainT=null;
 $("gain").oninput=e=>{if(!cur)return;cur.gain=+e.target.value/100;$("gainVal").textContent=e.target.value+"%";draw();
   clearTimeout(gainT);gainT=setTimeout(()=>{if(cur.id==="default"){try{localStorage.setItem("wallsim.gain",String(cur.gain))}catch(e){}}else if(cur.remote){const T=cur;photoApi("PUT","/api/photos/"+T.id,sceneForm(T,{gain:T.gain})).then(d=>{const p=d.photos.find(x=>x.id===T.id);if(p)T.ver=p.ver}).catch(()=>{})}else if(cur.rec){cur.rec.gain=cur.gain;storePut(cur.rec)}gainT=null},400)};
