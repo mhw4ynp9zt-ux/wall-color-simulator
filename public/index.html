@@ -459,11 +459,11 @@ function pixels(img,W,H){const c=document.createElement("canvas");c.width=W;c.he
 function toDataURL(rgba,W,H,q){const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");const d=x.createImageData(W,H);d.data.set(rgba);x.putImageData(d,0,0);return c.toDataURL("image/jpeg",q||0.9)}
 async function loadDefaultScene(){ // 標準の写真も、追加した写真と同じ解析（陰影・凹凸を残す塗り方、今の汚れの位置から経年汚れ）
   const W=1080,H=1444;
-  const [b,a]=await Promise.all([loadImg("base.jpg"),loadImg("aux.png")]);
-  const base=pixels(b,W,H),ap=pixels(a,W,H),N=W*H,mM=new Uint8Array(N),mS=new Uint8Array(N);
+  const [b,a,c]=await Promise.all([loadImg("base.jpg"),loadImg("aux.png"),loadImg("clean.jpg").catch(()=>null)]);
+  const base=pixels(b,W,H),ap=pixels(a,W,H),cl=c?pixels(c,W,H):null,N=W*H,mM=new Uint8Array(N),mS=new Uint8Array(N);
   for(let p=0;p<N;p++){mM[p]=ap[p*4]>127?255:0;mS[p]=ap[p*4+1]>127&&ap[p*4]<=127?255:0}
   await new Promise(r=>setTimeout(r,30));
-  return Object.assign({W,H,base,before:toDataURL(base,W,H)},analyze(base,W,H,mM,mS,null));
+  return Object.assign({W,H,base,before:toDataURL(base,W,H)},analyze(base,W,H,mM,mS,null,cl));
 }
 
 /* ---- 画像処理の部品（高速なボックスぼかし・横方向クロージング・多項式フィット） ---- */
@@ -545,6 +545,12 @@ function shadeField(lum,mb,W,H,sc,kClose,detSig,detMax,floorK=0,detNeg=detMax){
   const bs=gauss(L,W,H,Math.max(1.2,2.5*sc)),stn=new Float32Array(N);
   for(let i=0;i<N;i++)stn[i]=Math.min(1,Math.max(0,(1-bs[i]/(S[i]+1e-5))*1.04-0.03));
   return {S,det,stn,med:pct(vals,0.5)||med}}
+function stainMap(lumD,lumC,mb,W,H,sc){ // 今の写真÷塗りたて参考画像 の暗さ＝今付いている汚れ（露出の違いは、きれいな所の比で揃える）
+  const N=W*H,s=Math.max(1.2,2.5*sc),a=new Float32Array(N),b=new Float32Array(N);for(let i=0;i<N;i++){a[i]=lumD[i];b[i]=lumC[i]}
+  const bd=gauss(a,W,H,s),bc=gauss(b,W,H,s),r=new Float32Array(N),v=[];
+  for(let i=0;i<N;i++){r[i]=bd[i]/(bc[i]+1e-5);if(mb[i]&&i%3===0)v.push(r[i])}
+  const k=pct(v,0.85)||1,out=new Float32Array(N);
+  for(let i=0;i<N;i++)out[i]=Math.min(1,Math.max(0,(1-r[i]/k)*1.04-0.03));return out}
 function whiteBal(Rl,Gl,Bl,lum,mb){
   const v=[];for(let i=0;i<mb.length;i++)if(mb[i])v.push(lum[i]);const t=pct(v,0.6);
   const r=[],g=[],b=[];for(let i=0;i<mb.length;i++)if(mb[i]&&lum[i]>t){r.push(Rl[i]);g.push(Gl[i]);b.push(Bl[i])}
@@ -552,28 +558,34 @@ function whiteBal(Rl,Gl,Bl,lum,mb){
   const y2=c[0]*0.2126+c[1]*0.7152+c[2]*0.0722;return c.map(x=>x/y2)
 }
 /* 写真とマスクから「日陰を残した照明」と「壁の凹凸」を推定する（わが家写真の事前処理と同じ考え方） */
-function analyze(rgba,W,H,mMain,mSide,mRoof){
+function analyze(rgba,W,H,mMain,mSide,mRoof,cl){ // cl：汚れのない塗りたての参考画像（あれば。写真に位置合わせ済み）
   const N=W*H,sc=Math.max(W,H)/2576;
   const Rl=new Float32Array(N),Gl=new Float32Array(N),Bl=new Float32Array(N),lum=new Float32Array(N);
   for(let i=0;i<N;i++){const r=S2L[rgba[i*4]],g=S2L[rgba[i*4+1]],b=S2L[rgba[i*4+2]];Rl[i]=r;Gl[i]=g;Bl[i]=b;lum[i]=0.2126*r+0.7152*g+0.0722*b}
+  // 参考画像があれば、陰影・質感・光の色はそちらから取り、汚れは「今の写真がどれだけ暗いか」で測る
+  let cR=Rl,cG=Gl,cB=Bl,lumC=lum;
+  if(cl){cR=new Float32Array(N);cG=new Float32Array(N);cB=new Float32Array(N);lumC=new Float32Array(N);
+    for(let i=0;i<N;i++){const r=S2L[cl[i*4]],g=S2L[cl[i*4+1]],b=S2L[cl[i*4+2]];cR[i]=r;cG[i]=g;cB[i]=b;lumC[i]=0.2126*r+0.7152*g+0.0722*b}}
+  const field=(mb,kC,dS,dM,fK,dN)=>{if(!cl)return shadeField(lum,mb,W,H,sc,kC,dS,dM,fK,dN);
+    const f=shadeField(lumC,mb,W,H,sc,0,dS,dM);f.stn=stainMap(lum,lumC,mb,W,H,sc);return f};
   const mbM=new Uint8Array(N),mbS=new Uint8Array(N),mbR=new Uint8Array(N);let nM=0,nS=0,nR=0;
   for(let i=0;i<N;i++){if(mMain[i]>128){mbM[i]=1;nM++}else if(mSide[i]>128){mbS[i]=1;nS++}else if(mRoof&&mRoof[i]>128){mbR[i]=1;nR++}}
   const hasR=nR>200;
   const hasM=nM>200,hasS=nS>200;let R0=0.80;
   let LsM=null,wbM=null,medM=0,LsS=null,wbS=null,medS=1,fine=null,coarse=null,stM=null,stS=null,stR=null;
   if(hasM){
-    const f=shadeField(lum,mbM,W,H,sc,odd(111*sc),Math.max(0.8,1.6*sc),0.30,0.95,0.15);
-    LsM=f.S;medM=f.med;fine=f.det;stM=f.stn;wbM=whiteBal(Rl,Gl,Bl,lum,mbM);
+    const f=field(mbM,odd(111*sc),Math.max(0.8,1.6*sc),0.30,0.95,0.15);
+    LsM=f.S;medM=f.med;fine=f.det;stM=f.stn;wbM=whiteBal(cR,cG,cB,lumC,mbM);
   }
   if(hasS){
-    const f=shadeField(lum,mbS,W,H,sc,odd(41*sc),Math.max(1,3.5*sc),0.40,0.88,0.25);
-    LsS=f.S;medS=f.med;coarse=f.det;stS=f.stn;wbS=hasM?wbM:whiteBal(Rl,Gl,Bl,lum,mbS);
+    const f=field(mbS,odd(41*sc),Math.max(1,3.5*sc),0.40,0.88,0.25);
+    LsS=f.S;medS=f.med;coarse=f.det;stS=f.stn;wbS=hasM?wbM:whiteBal(cR,cG,cB,lumC,mbS);
   }
   // 屋根：明るさのムラ（日なた・日陰）と瓦・スレートの凹凸を写真から取り、光の強さは壁から推定する（屋根は空を向くので壁より少し明るめ）
   let LsR=null,medR=1,wbR=null,rdet=null,illR=0.55;
   if(hasR){
-    const f=shadeField(lum,mbR,W,H,sc,odd(21*sc),Math.max(1,3*sc),0.45);
-    LsR=f.S;medR=f.med;rdet=f.det;stR=f.stn;wbR=hasM?wbM:whiteBal(Rl,Gl,Bl,lum,mbR);
+    const f=field(mbR,odd(21*sc),Math.max(1,3*sc),0.45);
+    LsR=f.S;medR=f.med;rdet=f.det;stR=f.stn;wbR=hasM?wbM:whiteBal(cR,cG,cB,lumC,mbR);
     illR=1/0.19; // 今の屋根は濃い色（反射率およそ19%）と仮定
   }
   // 境目を写真の輪郭に沿わせる（ガイド付きフィルタ：He et al. の手法をJSで実装）
@@ -586,7 +598,7 @@ function analyze(rgba,W,H,mMain,mSide,mRoof){
   const list=[];for(let i=0;i<N;i++){if((aM&&aM[i]>0.004)||(aS&&aS[i]>0.004)||(aR&&aR[i]>0.004))list.push(i)}
   const n=list.length,idx=new Uint32Array(list),il=new Float32Array(n*3),det=new Float32Array(n),am=new Float32Array(n),as=new Float32Array(n),ar=new Float32Array(n);
   // 面ごとの陰影を少しやわらげる（塗り替え後のきれいな壁は、汚れた今の壁ほど面の明暗差が出ない。参考画像に合わせて調整）
-  {const ref=hasM?medM:medS,g=0.75;if(ref>0){if(LsM)for(let i=0;i<N;i++)LsM[i]=ref*Math.pow(LsM[i]/ref,g);if(LsS)for(let i=0;i<N;i++)LsS[i]=ref*Math.pow(LsS[i]/ref,g)}}
+  {const ref=hasM?medM:medS,g=cl?1:0.75;if(ref>0){if(LsM)for(let i=0;i<N;i++)LsM[i]=ref*Math.pow(LsM[i]/ref,g);if(LsS)for(let i=0;i<N;i++)LsS[i]=ref*Math.pow(LsS[i]/ref,g)}}
   // 明るさの基準：きれいにした壁の日なた側（上位25%）で、色見本の色がそのまま出る明るさを当てる
   {const ref=hasM?LsM:hasS?LsS:null,mb=hasM?mbM:mbS;if(ref){const v=[];for(let i=0;i<N;i+=3)if(mb[i])v.push(ref[i]);const p=pct(v,0.75);if(p>0)R0=Math.min(0.80,Math.max(0.35,p))}}
   const sideLev=medS,stn=new Float32Array(n);
@@ -695,7 +707,8 @@ async function hydrate(S){ // 保存データから解析済みシーンを作�
   if(!S.base)S.base=await blobPixels(S.remote?await getBlob(`/api/photos/${S.id}/photo`):S.rec.photo,S.W,S.H);
   if(!S.mMain){const mp=await blobPixels(S.remote?await getBlob(`/api/photos/${S.id}/mask?v=${S.ver}`):S.rec.mask,S.W,S.H);S.mMain=new Uint8Array(S.W*S.H);S.mSide=new Uint8Array(S.W*S.H);S.mRoof=new Uint8Array(S.W*S.H);for(let i=0;i<S.W*S.H;i++){S.mMain[i]=mp[i*4];S.mSide[i]=mp[i*4+1];S.mRoof[i]=mp[i*4+2]}}
   await new Promise(r=>setTimeout(r,30));
-  Object.assign(S,analyze(S.base,S.W,S.H,S.mMain,S.mSide,S.mRoof));
+  if(S.clean===undefined){S.clean=null;if(S.remote){try{S.clean=await blobPixels(await getBlob(`/api/photos/${S.id}/clean`),S.W,S.H)}catch(e){}}}
+  Object.assign(S,analyze(S.base,S.W,S.H,S.mMain,S.mSide,S.mRoof,S.clean));
   if(!S.before)S.before=toDataURL(S.base,S.W,S.H);
   return S;
 }
@@ -948,7 +961,7 @@ $("edDone").onclick=async()=>{
   $("edDone").disabled=true;$("edMsg").textContent="壁の日陰と凹凸を解析しています…";
   await new Promise(r=>setTimeout(r,40));
   try{
-    const res=analyze(S.base,S.W,S.H,S.mMain,S.mSide,S.mRoof);
+    const res=analyze(S.base,S.W,S.H,S.mMain,S.mSide,S.mRoof,!S.isNew&&S.ref?S.ref.clean:null);
     const maskBlob=await canvasBlob(maskCanvas(S.mMain,S.mSide,S.W,S.H,S.mRoof),"image/png");
     let T,note="";
     if(S.isNew){const n=scenes.filter(s=>s.id!=="default").length+1;const w=whoName();

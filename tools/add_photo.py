@@ -1,6 +1,6 @@
 """ユーザーから受け取った写真を、Claudeがアプリへ追加するための道具。
 使い方: python3 tools/add_photo.py spec.json [--pack]
-  spec.json: {"photo":"写真のパス","name":"表示名","gain":1,
+  spec.json: {"photo":"写真のパス","name":"表示名","gain":1,"clean":"汚れのない参考画像（任意・写真に位置合わせ済み）",
               "main":[操作...],"side":[操作...],"roof":[操作...]}   座標は写真に対する割合(0..1)
   操作: {"auto":true} 壁を自動で探す（本体のみ）
         {"wand":[x,y],"tol":14} その点と同じ色のつながった面を足す（他の場所に割り当て済みの所は取らない）
@@ -57,6 +57,9 @@ if pack:
     photo,mask=base64.b64decode(r["photo"]),base64.b64decode(r["mask"])
     plain=struct.pack(">I",len(meta))+meta+struct.pack(">I",len(photo))+photo+mask
     iv=secrets.token_bytes(12);open(f"{root}/public/scenes/{pid}.bin","wb").write(iv+AESGCM(key).encrypt(iv,plain,None))
+    if spec.get("clean"): # 汚れのない参考画像（写真に位置合わせ済み・同じ大きさのJPEG）
+        cb=open(spec["clean"],"rb").read();iv=secrets.token_bytes(12)
+        open(f"{root}/public/scenes/{pid}.clean.bin","wb").write(iv+AESGCM(key).encrypt(iv,cb,None));print("clean packed")
     mf=f"{root}/public/scenes/manifest.json";m=json.load(open(mf)) if os.path.exists(mf) else {"photos":[]}
     if pid not in m["photos"]:m["photos"].append(pid)
     json.dump(m,open(mf,"w"),indent=1);print("packed",pid,len(photo)+len(mask),"bytes")

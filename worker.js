@@ -40,6 +40,14 @@ async function importBundled(env,origin){
   })().catch(()=>{importing=null});
   return importing;
 }
+/* 汚れのない「塗りたて」の参考画像（Claudeが写真に位置合わせして暗号化して置いたもの）。あれば塗りたての陰影・質感の元にする */
+async function cleanImage(env,origin,id){
+  const r=await env.ASSETS.fetch(new Request(`${origin}/scenes/${id}.clean.bin`));if(!r.ok)return null;
+  const kr=await env.DB.prepare("SELECT v FROM kv WHERE k='import_key'").first().catch(()=>null);if(!kr)return null;
+  const key=await crypto.subtle.importKey("raw",Uint8Array.from(atob(kr.v),c=>c.charCodeAt(0)),"AES-GCM",false,["decrypt"]);
+  const b=new Uint8Array(await r.arrayBuffer());
+  try{const plain=new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:b.slice(0,12)},key,b.slice(12)));return isJpeg(plain)?plain:null}catch(e){return null}
+}
 async function photosApi(req,env,url){
   const p=url.pathname.split("/").filter(Boolean);// ["api","photos",id?,part?]
   const id=p[2],part=p[3];
@@ -60,6 +68,11 @@ async function photosApi(req,env,url){
     return json({error:"method"},405);
   }
   if(!/^p[0-9a-f]{16}$/.test(id))return json({error:"not found"},404);
+  if(req.method==="GET"&&part==="clean"){
+    const row=await env.DB.prepare("SELECT id FROM photos WHERE id=?").bind(id).first();if(!row)return json({error:"not found"},404);
+    const c=await cleanImage(env,url.origin,id);if(!c)return json({error:"none"},404);
+    return bin(c,"image/jpeg","private, max-age=86400");
+  }
   if(req.method==="GET"&&(part==="photo"||part==="mask")){
     const row=await env.DB.prepare(`SELECT ${part} AS b FROM photos WHERE id=?`).bind(id).first();
     if(!row)return json({error:"not found"},404);
