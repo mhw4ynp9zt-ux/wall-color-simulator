@@ -9,6 +9,7 @@
         {"erase":[x,y]} その点の色のかたまりを外す
         {"cut":[[x,y],...]} 多角形の中を外す
         {"clip":[[x,y],...]} 多角形の外を外す（はみ出し防止）
+        {"nosky":true} 明るい所・青空の色を外す（屋根の縁が空にはみ出すのを防ぐ。数値で明るさの境目を指定可）
   開発サーバー(node /tmp/dev.mjs 相当)を http://localhost:8765 で動かしておくこと。
   出力: /tmp/addphoto/<id>_preview.png（確認用）。--pack で public/scenes/<id>.bin を暗号化して書き、manifest.json に追記。
   鍵: ~/.wallsim_import_key（無ければD1の kv テーブル k='import_key' の値を入れておく）"""
@@ -30,6 +31,7 @@ JS=r"""async(spec)=>{
       else if(op.lasso){pushUndo();lassoFill(op.lasso.map(P))}
       else if(op.erase){const q=P(op.erase);const allow=new Uint8Array(N);for(let i=0;i<N;i++)allow[i]=a[i]>128;const r=colorRegion(Math.round(q.x),Math.round(q.y),op.tol||ed.tol,allow);for(let i=0;i<N;i++)if(r[i])a[i]=0}
       else if(op.cut){const m=polyMask(op.cut);for(let i=0;i<N;i++)if(m[i])a[i]=0}
+      else if(op.nosky){const B=S.base,t=op.nosky===true?150:op.nosky;for(let i=0;i<N;i++){const r=B[i*4],g=B[i*4+1],bb=B[i*4+2],l=0.2126*r+0.7152*g+0.0722*bb;if(l>t||(bb>r+35&&bb>g+12))a[i]=0}}
       else if(op.clip){const m=polyMask(op.clip);for(let i=0;i<N;i++)if(!m[i])a[i]=0}
       let n=0;for(let i=0;i<N;i++)if(a[i]>128)n++;log.push(layer+" "+JSON.stringify(op).slice(0,40)+" → "+(n/N*100).toFixed(1)+"%")}}
   const b64=bl=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(",")[1]);f.readAsDataURL(bl)});

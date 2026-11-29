@@ -542,7 +542,10 @@ function shadeField(lum,mb,W,H,sc,kClose,detSig,detMax,floorK=0,detNeg=detMax){
   for(let i=0;i<N;i++)S[i]=Math.min(1.6*p90,Math.max(0.12*p90,S[i]));
   const bl=gauss(L,W,H,Math.max(0.8,detSig)),det=new Float32Array(N);
   for(let i=0;i<N;i++)det[i]=Math.min(detMax,Math.max(-detNeg,L[i]/(bl[i]+1e-5)-1));
-  return {S,det,med:pct(vals,0.5)||med}}
+  // 今付いている汚れの濃さ：きれいな壁の明るさ S に対して、実際の写真がどれだけ暗いか（黒い汚れの被り具合 0..1）
+  const bs=gauss(L,W,H,Math.max(1.2,2.5*sc)),stn=new Float32Array(N);
+  for(let i=0;i<N;i++)stn[i]=Math.min(1,Math.max(0,(1-bs[i]/(S[i]+1e-5))*1.04-0.03));
+  return {S,det,stn,med:pct(vals,0.5)||med}}
 function whiteBal(Rl,Gl,Bl,lum,mb){
   const v=[];for(let i=0;i<mb.length;i++)if(mb[i])v.push(lum[i]);const t=pct(v,0.6);
   const r=[],g=[],b=[];for(let i=0;i<mb.length;i++)if(mb[i]&&lum[i]>t){r.push(Rl[i]);g.push(Gl[i]);b.push(Bl[i])}
@@ -557,22 +560,22 @@ function analyze(rgba,W,H,mMain,mSide,mRoof){
   const mbM=new Uint8Array(N),mbS=new Uint8Array(N),mbR=new Uint8Array(N);let nM=0,nS=0,nR=0;
   for(let i=0;i<N;i++){if(mMain[i]>128){mbM[i]=1;nM++}else if(mSide[i]>128){mbS[i]=1;nS++}else if(mRoof&&mRoof[i]>128){mbR[i]=1;nR++}}
   const hasR=nR>200;
-  const hasM=nM>200,hasS=nS>200,R0=0.80;
-  let LsM=null,wbM=null,medM=0,LsS=null,wbS=null,medS=1,fine=null,coarse=null;
+  const hasM=nM>200,hasS=nS>200;let R0=0.80;
+  let LsM=null,wbM=null,medM=0,LsS=null,wbS=null,medS=1,fine=null,coarse=null,stM=null,stS=null,stR=null;
   if(hasM){
     const f=shadeField(lum,mbM,W,H,sc,odd(111*sc),Math.max(0.8,1.6*sc),0.30,0.95,0.07);
-    LsM=f.S;medM=f.med;fine=f.det;wbM=whiteBal(Rl,Gl,Bl,lum,mbM);
+    LsM=f.S;medM=f.med;fine=f.det;stM=f.stn;wbM=whiteBal(Rl,Gl,Bl,lum,mbM);
   }
   if(hasS){
     const f=shadeField(lum,mbS,W,H,sc,odd(41*sc),Math.max(1,3.5*sc),0.40,0.88,0.25);
-    LsS=f.S;medS=f.med;coarse=f.det;wbS=hasM?wbM:whiteBal(Rl,Gl,Bl,lum,mbS);
+    LsS=f.S;medS=f.med;coarse=f.det;stS=f.stn;wbS=hasM?wbM:whiteBal(Rl,Gl,Bl,lum,mbS);
   }
   // 屋根：明るさのムラ（日なた・日陰）と瓦・スレートの凹凸を写真から取り、光の強さは壁から推定する（屋根は空を向くので壁より少し明るめ）
   let LsR=null,medR=1,wbR=null,rdet=null,illR=0.55;
   if(hasR){
     const f=shadeField(lum,mbR,W,H,sc,odd(21*sc),Math.max(1,3*sc),0.45);
-    LsR=f.S;medR=f.med;rdet=f.det;wbR=hasM?wbM:whiteBal(Rl,Gl,Bl,lum,mbR);
-    illR=1/0.15; // 今の屋根は濃い色（反射率およそ15%）と仮定
+    LsR=f.S;medR=f.med;rdet=f.det;stR=f.stn;wbR=hasM?wbM:whiteBal(Rl,Gl,Bl,lum,mbR);
+    illR=1/0.19; // 今の屋根は濃い色（反射率およそ19%）と仮定
   }
   // 境目を写真の輪郭に沿わせる（ガイド付きフィルタ：He et al. の手法をJSで実装）
   const lumS=new Float32Array(N);for(let i=0;i<N;i++)lumS[i]=(0.2126*rgba[i*4]+0.7152*rgba[i*4+1]+0.0722*rgba[i*4+2])/255;
@@ -583,13 +586,15 @@ function analyze(rgba,W,H,mMain,mSide,mRoof){
   const aM=hasM?fa(mMain):null,aS=hasS?fa(mSide):null,aR=hasR?fa(mRoof):null;
   const list=[];for(let i=0;i<N;i++){if((aM&&aM[i]>0.004)||(aS&&aS[i]>0.004)||(aR&&aR[i]>0.004))list.push(i)}
   const n=list.length,idx=new Uint32Array(list),il=new Float32Array(n*3),det=new Float32Array(n),am=new Float32Array(n),as=new Float32Array(n),ar=new Float32Array(n);
-  const sideLev=medS;
+  // 明るさの基準：きれいにした壁の日なた側（上位25%）で、色見本の色がそのまま出る明るさを当てる
+  {const ref=hasM?LsM:hasS?LsS:null,mb=hasM?mbM:mbS;if(ref){const v=[];for(let i=0;i<N;i+=3)if(mb[i])v.push(ref[i]);const p=pct(v,0.75);if(p>0)R0=Math.min(0.80,Math.max(0.35,p))}}
+  const sideLev=medS,stn=new Float32Array(n);
   for(let k=0;k<n;k++){const i=idx[k];const a=aM?aM[i]:0,b=aS?aS[i]:0,c=aR?aR[i]:0;am[k]=a;as[k]=b;ar[k]=c;
-    if(hasR&&(mbR[i]||(c>a&&c>b))){const L=LsR[i]*illR;for(let q=0;q<3;q++)il[k*3+q]=L*wbR[q];det[k]=rdet[i];continue}
+    if(hasR&&(mbR[i]||(c>a&&c>b))){const L=LsR[i]*illR;for(let q=0;q<3;q++)il[k*3+q]=L*wbR[q];det[k]=rdet[i];stn[k]=stR[i];continue}
     const useS=hasS&&(mbS[i]||b>a||!hasM);
-    if(useS){const L=LsS[i];for(let c=0;c<3;c++)il[k*3+c]=L*wbS[c]/R0;det[k]=coarse[i]}
-    else{const L=LsM[i];for(let c=0;c<3;c++)il[k*3+c]=L*wbM[c]/R0;det[k]=fine[i]}}
-  return {idx,il,det,am,as,ar,hasRoof:hasR};
+    if(useS){const L=LsS[i];for(let c=0;c<3;c++)il[k*3+c]=L*wbS[c]/R0;det[k]=coarse[i];stn[k]=stS[i]}
+    else{const L=LsM[i];for(let c=0;c<3;c++)il[k*3+c]=L*wbM[c]/R0;det[k]=fine[i];stn[k]=stM[i]}}
+  return {idx,il,det,am,as,ar,stn,hasRoof:hasR};
 }
 
 /* ---- 描画 ---- */
@@ -636,7 +641,7 @@ function draw(){
     const g=S.gain||1;
     const m=hexRgb(BY[st.main].hex).map(x=>s2l(x)*g),s=hexRgb(BY[st.side].hex).map(x=>s2l(x)*g),dust=DUST_LIN.map(x=>x*g);
     const rf=hexRgb(BY[st.roof].hex).map(x=>s2l(x)*g),ar=S.ar||null;
-    const age=view.age,dm=age?dirtMap(S):null,AMT={3:[0.38,0.24],7:[0.70,0.45],10:[0.97,0.65]}[age]||[0,0],amt=AMT[0],amtS=AMT[1]; // サイディングは汚れにくいので弱め
+    const age=view.age,real=!!S.stn,dm=age?(real?S.stn:dirtMap(S)):null,AMT=(real?{3:[0.30,0.30],7:[0.66,0.66],10:[1,1]}:{3:[0.38,0.24],7:[0.70,0.45],10:[0.97,0.65]})[age]||[0,0],amt=AMT[0],amtS=AMT[1]; // 写真の家は今付いている汚れの場所に、年数に応じて浮かび上がらせる（10年後＝今の汚れ具合） // サイディングは汚れにくいので弱め
     const idx=S.idx,il=S.il,det=S.det,am=S.am,as=S.as,n=idx.length;
     for(let k=0;k<n;k++){const p=idx[k]*4,a=am[k],b=as[k],f=1+det[k];const dk=dm?dm[k]:0,wa=dk*amt,wb=dk*amtS;
       for(let ch=0;ch<3;ch++){const l=il[k*3+ch]*f;let v=base[p+ch];
